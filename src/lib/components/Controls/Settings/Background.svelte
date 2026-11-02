@@ -1,555 +1,36 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
-  import { get } from "svelte/store";
+  import { onMount } from "svelte";
+  import { Globe, Heart, Coffee, Pin, Dices, ChevronLeft, ChevronRight, RotateCcw, Loader2, Check } from "@lucide/svelte";
+  import { bgTitle, LOCAL_BACKGROUNDS, getLocalBgPath } from "../../../stores/bgStore";
   import {
-    Globe,
-    Heart,
-    Coffee,
-    Pin,
-    Dices,
-    ChevronLeft,
-    ChevronRight,
-    RotateCcw,
-    Loader2,
-    Check,
-  } from "@lucide/svelte";
-  import {
-    bgUrl,
-    bgTitle,
-    LOCAL_BACKGROUNDS,
-    getLocalBgPath,
-    getLocalBgByStation,
-    isLegacyBrokenUrl,
-  } from "../../../stores/bgStore";
+    backgroundState, ROTATION_INTERVALS, selectBackgroundSource as selectSource,
+    selectBackgroundMode as selectMode, refreshBackground, setRotationMinutes,
+    useLocalBackground, toggleStationSync as toggleSyncStation,
+  } from "../../../stores/backgroundController";
+  import { isMobileDevice } from "../../../stores/wallpaperSources";
 
-  type BgSource = "bing" | "beauty" | "local";
-  type BgMode = "fixed" | "random";
+  $: currentSource = $backgroundState.source;
+  $: currentMode = $backgroundState.mode;
+  $: id = $backgroundState.id;
+  $: syncWithStation = $backgroundState.syncWithStation;
+  $: isLoadingBing = currentSource === "bing" && $backgroundState.loading;
+  $: isLoadingBeauty = currentSource === "beauty" && $backgroundState.loading;
+  $: currentLocalMeta = LOCAL_BACKGROUNDS.find((b) => b.id === id) || LOCAL_BACKGROUNDS[1];
 
-  let currentSource: BgSource = "local";
-  let currentMode: BgMode = "fixed";
-
-  // State from localStorage
-  let id: number = 2;
-  let useBingApi = false;
-  let useBingRandom = true;
-  let useBeautyApi = false;
-  let syncWithStation = true;
-
-  let currentBingUrl = "";
-  let currentBeautyUrl = "";
-  let lastBingFetchDate = "";
-  let lastBeautyFetchDate = "";
-
-  let isLoadingBing = false;
-  let isLoadingBeauty = false;
-  let requestSeq = 0;
-
-  let cleanupListeners: (() => void) | null = null;
-
-  // Detect mobile screen or user agent
-  function isMobileDevice(): boolean {
-    if (typeof window === "undefined") return false;
-    return (
-      window.innerWidth <= 600 ||
-      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-    );
-  }
-
-  // Helper for JSON fetching with abort timeout covering both headers and body
-  async function fetchJsonWithTimeout(url: string, timeoutMs = 3500): Promise<any> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // Preload an image to verify it loads without error
-  function preloadImage(url: string, timeoutMs = 5000): Promise<boolean> {
-    return new Promise((resolve) => {
-      if (typeof window === "undefined") {
-        resolve(true);
-        return;
-      }
-      const img = new Image();
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          resolve(false);
-        }
-      }, timeoutMs);
-
-      img.onload = () => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(true);
-        }
-      };
-      img.onerror = () => {
-        if (!settled) {
-          settled = true;
-          clearTimeout(timer);
-          resolve(false);
-        }
-      };
-      img.src = url;
-    });
-  }
-
-  // Tier 3 Verified Official Microsoft Bing URLs
-  const BING_VERIFIED_POOL = [
-    "https://www.bing.com/th?id=OHR.YellowstoneWolves_ZH-CN6767268961_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.WroclawPoland_ZH-CN6042428292_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.AmmoniteFossils_ZH-CN5825251327_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.PlitviceAutumn_ZH-CN5646237897_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.MumblesSwansea2026_ZH-CN5419531039_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.BabcockSP_ZH-CN5266848536_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.CormorantsFlight_ZH-CN0770863330_1920x1080.jpg",
-    "https://www.bing.com/th?id=OHR.IlesSanguinaires_ZH-CN3149346035_1920x1080.jpg",
-  ];
-
-  // Tier 2 Verified High-Res Beauty & Portrait Pool
-  const BEAUTY_VERIFIED_POOL = [
-    "https://img.btstu.cn/api/images/5bc030557e11c.jpg",
-    "https://img.btstu.cn/api/images/5b440db8bf666.jpg",
-    "https://img.btstu.cn/api/images/5a2244b0c55dc.jpg",
-    "https://img.btstu.cn/api/images/5a5881fb44d96.jpg",
-    "https://img.btstu.cn/api/images/5a3386b9b9114.jpg",
-    "https://img.btstu.cn/api/images/5ac2df781cd85.jpg",
-    "https://img.btstu.cn/api/images/5a124521cfcc7.jpg",
-    "https://img.btstu.cn/api/images/59f98735f31d3.jpg",
-    "https://img.btstu.cn/api/images/5a127adb10350.jpg",
-    "https://img.btstu.cn/api/images/5a0eaa582d054.jpg",
-    "https://img.btstu.cn/api/images/5a0a954e7ebe9.jpg",
-    "https://img.btstu.cn/api/images/5a0abc8dd712f.jpg",
-    "https://img.btstu.cn/api/images/5a4ca29a88354.jpg",
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1920&q=85",
-    "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=1920&q=85",
-    "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=1920&q=85",
-    "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=1920&q=85",
-    "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=1920&q=85",
-  ];
-
-  // 3-Tier Bing Wallpaper Fetcher
-  async function fetchBingWallpaper(random: boolean): Promise<string | null> {
-    const currentUrl = get(bgUrl);
-    const isMobile = isMobileDevice();
-
-    // Tier 1: Same-Origin Official Microsoft Bing API /api/bing-official
-    try {
-      const idx = random && Math.random() < 0.5 ? 7 : 0;
-      const tier1Url = `/api/bing-official?format=js&idx=${idx}&n=8&mkt=zh-CN`;
-      const data = await fetchJsonWithTimeout(tier1Url, 3500);
-      if (data && Array.isArray(data.images) && data.images.length > 0) {
-        let candidates = data.images;
-        if (random && candidates.length > 1) {
-          const diff = candidates.filter((item: any) => {
-            const u1 = item.urlbase
-              ? `https://www.bing.com${item.urlbase}_${isMobile ? "1080x1920" : "1920x1080"}.jpg`
-              : `https://www.bing.com${item.url}`;
-            return u1 !== currentUrl;
-          });
-          if (diff.length > 0) candidates = diff;
-        }
-
-        const picked = !random ? candidates[0] : candidates[Math.floor(Math.random() * candidates.length)];
-        const cdnUrl = picked.urlbase
-          ? `https://www.bing.com${picked.urlbase}_${isMobile ? "1080x1920" : "1920x1080"}.jpg`
-          : `https://www.bing.com${picked.url}`;
-
-        if (await preloadImage(cdnUrl)) {
-          if (picked.copyright || picked.title) {
-            bgTitle.set(picked.copyright || picked.title);
-          }
-          return cdnUrl;
-        }
-      }
-    } catch (err) {
-      console.warn("[Background] Bing Tier 1 fetch error:", err);
-    }
-
-    // Tier 2: Direct CORS JSON APIs bing.biturl.top & peapix.com
-    try {
-      const biturl = `https://bing.biturl.top/?resolution=1920&format=json&index=${random ? "random" : "0"}&mkt=zh-CN`;
-      const bData = await fetchJsonWithTimeout(biturl, 3500);
-      if (bData && bData.url && (!random || bData.url !== currentUrl)) {
-        if (await preloadImage(bData.url)) {
-          if (bData.copyright) bgTitle.set(bData.copyright);
-          return bData.url;
-        }
-      }
-    } catch (err) {
-      console.warn("[Background] Bing Tier 2 (biturl) fetch error:", err);
-    }
-
-    try {
-      const peapixUrl = `https://peapix.com/bing/feed?country=cn`;
-      const pData = await fetchJsonWithTimeout(peapixUrl, 3500);
-      if (pData && Array.isArray(pData) && pData.length > 0) {
-        let candidates = pData;
-        if (random && candidates.length > 1) {
-          const diff = candidates.filter(
-            (item: any) => item.imageUrl !== currentUrl && item.fullUrl !== currentUrl
-          );
-          if (diff.length > 0) candidates = diff;
-        }
-        const picked = !random ? candidates[0] : candidates[Math.floor(Math.random() * candidates.length)];
-        const imgUrl = picked?.imageUrl || picked?.fullUrl;
-        if (imgUrl && (await preloadImage(imgUrl))) {
-          if (picked.title || picked.copyright) bgTitle.set(picked.title || picked.copyright);
-          return imgUrl;
-        }
-      }
-    } catch (err) {
-      console.warn("[Background] Bing Tier 2 (peapix) fetch error:", err);
-    }
-
-    // Tier 3: Verified Official Microsoft Fallback Pool
-    let poolCandidates = [...BING_VERIFIED_POOL];
-    if (random && poolCandidates.length > 1) {
-      poolCandidates = poolCandidates.filter((u) => u !== currentUrl);
-    }
-    const chosen = !random
-      ? poolCandidates[0]
-      : poolCandidates[Math.floor(Math.random() * poolCandidates.length)];
-
-    if (await preloadImage(chosen)) {
-      return chosen;
-    }
-    for (const cand of poolCandidates) {
-      if (cand !== chosen && (await preloadImage(cand))) {
-        return cand;
-      }
-    }
-
-    return null;
-  }
-
-  // 2-Tier Beauty Wallpaper Fetcher
-  async function fetchBeautyWallpaper(): Promise<string | null> {
-    const currentUrl = get(bgUrl);
-
-    // Tier 1: Live API
-    const endpoints = [
-      `/api/beauty-official?lx=meizi&format=json&_t=${Date.now()}`,
-      `https://api.btstu.cn/sjbz/api.php?lx=meizi&format=json&_t=${Date.now()}`,
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        const data = await fetchJsonWithTimeout(ep, 3500);
-        if (data && data.imgurl) {
-          let normalized = String(data.imgurl).trim();
-          if (normalized.startsWith("http://")) {
-            normalized = "https://" + normalized.slice(7);
-          }
-          if (normalized !== currentUrl && (await preloadImage(normalized))) {
-            return normalized;
-          }
-        }
-      } catch (err) {
-        console.warn(`[Background] Beauty Tier 1 (${ep}) failed:`, err);
-      }
-    }
-
-    // Tier 2: Verified High-Res Pool
-    let candidates = BEAUTY_VERIFIED_POOL.filter((u) => u !== currentUrl);
-    if (candidates.length === 0) candidates = BEAUTY_VERIFIED_POOL;
-
-    const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-    for (const cand of shuffled) {
-      if (await preloadImage(cand)) {
-        return cand;
-      }
-    }
-
-    return null;
-  }
-
-  // Fetch and apply Bing wallpaper
-  async function fetchAndSetBingWallpaper(forceRandom = (currentMode === "random")) {
-    const currentSeq = ++requestSeq;
-    isLoadingBing = true;
-    try {
-      const url = await fetchBingWallpaper(forceRandom);
-      if (currentSeq !== requestSeq) return;
-      if (url) {
-        currentBingUrl = url;
-        useBingApi = true;
-        useBeautyApi = false;
-        bgUrl.set(url);
-        const today = new Date().toDateString();
-        localStorage.setItem("use-bing-api", "true");
-        localStorage.setItem("use-beauty-api", "false");
-        localStorage.setItem("bing-bg-url", url);
-        localStorage.setItem("bing-fetch-date", today);
-        localStorage.setItem("use-bing-random", forceRandom.toString());
-      } else {
-        console.warn("⚠️ Bing 桌布獲取失敗，退回本地背景");
-        useLocalBg(id);
-      }
-    } finally {
-      if (currentSeq === requestSeq) {
-        isLoadingBing = false;
-      }
-    }
-  }
-
-  // Fetch and apply Beauty wallpaper
-  async function fetchAndSetBeautyWallpaper() {
-    const currentSeq = ++requestSeq;
-    isLoadingBeauty = true;
-    try {
-      const url = await fetchBeautyWallpaper();
-      if (currentSeq !== requestSeq) return;
-      if (url) {
-        currentBeautyUrl = url;
-        useBeautyApi = true;
-        useBingApi = false;
-        bgUrl.set(url);
-        const today = new Date().toDateString();
-        localStorage.setItem("use-beauty-api", "true");
-        localStorage.setItem("use-bing-api", "false");
-        localStorage.setItem("beauty-bg-url", url);
-        localStorage.setItem("beauty-fetch-date", today);
-        bgTitle.set("高解析真人藝術寫真");
-      } else {
-        console.warn("⚠️ 美女桌布獲取失敗，退回本地背景");
-        useLocalBg(id);
-      }
-    } finally {
-      if (currentSeq === requestSeq) {
-        isLoadingBeauty = false;
-      }
-    }
-  }
-
-  // Switch to local background
-  function useLocalBg(bgId: number) {
-    currentSource = "local";
-    requestSeq++;
-    isLoadingBing = false;
-    isLoadingBeauty = false;
-    id = Math.min(10, Math.max(1, Math.floor(bgId || 1)));
-    useBingApi = false;
-    useBeautyApi = false;
-    const path = getLocalBgPath(id);
-    bgUrl.set(path);
-    const meta = LOCAL_BACKGROUNDS.find((b) => b.id === id);
-    if (meta) {
-      bgTitle.set(`${meta.label} - ${meta.subtitle}`);
-    }
-    localStorage.setItem("bg-id", id.toString());
-    localStorage.setItem("activeBg", id.toString());
-    localStorage.setItem("use-bing-api", "false");
-    localStorage.setItem("use-beauty-api", "false");
-  }
-
-  function randomBg() {
-    let newId: number;
-    do {
-      newId = Math.floor(Math.random() * 10) + 1;
-    } while (newId === id && LOCAL_BACKGROUNDS.length > 1);
-    useLocalBg(newId);
-  }
-
-  function nextBg() {
-    const nextId = id >= 10 ? 1 : id + 1;
-    useLocalBg(nextId);
-  }
-
-  function prevBg() {
-    const prevId = id <= 1 ? 10 : id - 1;
-    useLocalBg(prevId);
-  }
-
-  // Matrix Selection Handlers
-  function selectSource(source: BgSource) {
-    currentSource = source;
-    if (source === "bing") {
-      useBingApi = true;
-      useBeautyApi = false;
-      fetchAndSetBingWallpaper(currentMode === "random");
-    } else if (source === "beauty") {
-      useBeautyApi = true;
-      useBingApi = false;
-      if (currentMode === "fixed" && currentBeautyUrl) {
-        bgUrl.set(currentBeautyUrl);
-        localStorage.setItem("use-beauty-api", "true");
-        localStorage.setItem("use-bing-api", "false");
-        bgTitle.set("高解析真人藝術寫真");
-      } else {
-        fetchAndSetBeautyWallpaper();
-      }
-    } else {
-      useBingApi = false;
-      useBeautyApi = false;
-      if (currentMode === "random") {
-        randomBg();
-      } else {
-        useLocalBg(id);
-      }
-    }
-  }
-
-  function selectMode(mode: BgMode) {
-    currentMode = mode;
-    localStorage.setItem("bg-mode", mode);
-
-    if (currentSource === "bing") {
-      useBingRandom = (mode === "random");
-      localStorage.setItem("use-bing-random", useBingRandom.toString());
-      fetchAndSetBingWallpaper(useBingRandom);
-    } else if (currentSource === "beauty") {
-      if (mode === "random") {
-        fetchAndSetBeautyWallpaper();
-      }
-    } else {
-      if (mode === "random") {
-        randomBg();
-      }
-    }
-  }
-
-  function toggleSyncStation() {
-    syncWithStation = !syncWithStation;
-    localStorage.setItem("bg-sync-station", syncWithStation.toString());
-    if (syncWithStation && currentSource === "local") {
-      const curStation = localStorage.getItem("LofiEngine_Station") || "lofi";
-      useLocalBg(getLocalBgByStation(curStation));
-    }
-  }
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if (
-      e.target instanceof HTMLElement &&
-      (e.target.closest("input") || e.target.closest("textarea") || e.target.isContentEditable)
-    ) {
-      return;
-    }
-    if (currentSource === "local" && currentMode === "fixed") {
-      if (e.key === "ArrowRight") {
-        nextBg();
-      } else if (e.key === "ArrowLeft") {
-        prevBg();
-      }
-    }
-  }
-
-  $: currentLocalMeta = LOCAL_BACKGROUNDS.find((b) => b.id === Number(id)) || LOCAL_BACKGROUNDS[1];
+  function nextBg() { useLocalBackground(id >= 10 ? 1 : id + 1); }
+  function prevBg() { useLocalBackground(id <= 1 ? 10 : id - 1); }
 
   onMount(() => {
-    // 1. Purge legacy broken URLs
-    const rawBing = localStorage.getItem("bing-bg-url");
-    if (isLegacyBrokenUrl(rawBing)) {
-      localStorage.removeItem("bing-bg-url");
-      currentBingUrl = "";
-    } else {
-      currentBingUrl = rawBing || "";
-    }
-
-    const rawBeauty = localStorage.getItem("beauty-bg-url");
-    if (isLegacyBrokenUrl(rawBeauty)) {
-      localStorage.removeItem("beauty-bg-url");
-      currentBeautyUrl = "";
-    } else {
-      currentBeautyUrl = rawBeauty || "";
-    }
-
-    useBingApi = localStorage.getItem("use-bing-api") === "true";
-    useBeautyApi = localStorage.getItem("use-beauty-api") === "true";
-    useBingRandom = localStorage.getItem("use-bing-random") !== "false";
-    syncWithStation = localStorage.getItem("bg-sync-station") !== "false";
-    lastBingFetchDate = localStorage.getItem("bing-fetch-date") || "";
-    lastBeautyFetchDate = localStorage.getItem("beauty-fetch-date") || "";
-
-    // Determine currentSource & currentMode
-    if (useBingApi) {
-      currentSource = "bing";
-      currentMode = useBingRandom ? "random" : "fixed";
-    } else if (useBeautyApi) {
-      currentSource = "beauty";
-      currentMode = localStorage.getItem("bg-mode") === "fixed" ? "fixed" : "random";
-    } else {
-      currentSource = "local";
-      currentMode = localStorage.getItem("bg-mode") === "random" ? "random" : "fixed";
-    }
-
-    const curStation = localStorage.getItem("LofiEngine_Station") || "lofi";
-    const savedId = parseInt(localStorage.getItem("bg-id") || "", 10);
-    if (!isNaN(savedId) && savedId >= 1 && savedId <= 10) {
-      id = savedId;
-    } else {
-      id = getLocalBgByStation(curStation);
-      localStorage.setItem("bg-id", id.toString());
-    }
-
-    const today = new Date().toDateString();
-    const shouldRefreshBing = useBingApi && (!currentBingUrl || lastBingFetchDate !== today);
-    const shouldRefreshBeauty = useBeautyApi && (!currentBeautyUrl || lastBeautyFetchDate !== today);
-
-    if (useBeautyApi && currentBeautyUrl && !shouldRefreshBeauty) {
-      bgUrl.set(currentBeautyUrl);
-      bgTitle.set("高解析真人藝術寫真");
-    } else if (shouldRefreshBeauty) {
-      fetchAndSetBeautyWallpaper();
-    } else if (useBingApi && currentBingUrl && !shouldRefreshBing) {
-      bgUrl.set(currentBingUrl);
-    } else if (shouldRefreshBing) {
-      fetchAndSetBingWallpaper(useBingRandom);
-    } else {
-      if (syncWithStation) {
-        id = getLocalBgByStation(curStation);
-      }
-      localStorage.setItem("bg-id", id.toString());
-      localStorage.setItem("activeBg", id.toString());
-      bgUrl.set(getLocalBgPath(id));
-      const meta = LOCAL_BACKGROUNDS.find((b) => b.id === id);
-      if (meta) bgTitle.set(`${meta.label} - ${meta.subtitle}`);
-    }
-
-    // Listeners for stationChange, changeBg, and keydown
-    const handleStationChange = (e: any) => {
-      if (useBingApi || useBeautyApi) return;
-      if (!syncWithStation) return;
-      const station = e.detail;
-      if (station && station.id) {
-        const matchId = getLocalBgByStation(station.id);
-        useLocalBg(matchId);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (currentSource === "local" && currentMode === "fixed") {
+        if (e.key === "ArrowRight") nextBg();
+        else if (e.key === "ArrowLeft") prevBg();
       }
     };
-
-    const handleChangeBg = (e: any) => {
-      const bgNum = typeof e.detail === "number" ? e.detail : parseInt(e.detail, 10);
-      if (!isNaN(bgNum) && bgNum >= 1 && bgNum <= 10) {
-        useLocalBg(bgNum);
-      }
-    };
-
-    window.addEventListener("stationChange", handleStationChange);
-    window.addEventListener("changeBg", handleChangeBg);
     window.addEventListener("keydown", handleKeyDown);
-
-    cleanupListeners = () => {
-      window.removeEventListener("stationChange", handleStationChange);
-      window.removeEventListener("changeBg", handleChangeBg);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  });
-
-  onDestroy(() => {
-    if (cleanupListeners) {
-      cleanupListeners();
-      cleanupListeners = null;
-    }
+    return () => window.removeEventListener("keydown", handleKeyDown);
   });
 </script>
 
@@ -665,6 +146,27 @@
         <span>隨機輪播</span>
       </button>
     </div>
+    {#if currentMode === "random"}
+      <div class="rotation-settings">
+        <label for="bg-rotation-minutes">自動換圖間隔</label>
+        <select
+          id="bg-rotation-minutes"
+          value={$backgroundState.intervalMinutes}
+          on:change={(event) => setRotationMinutes(Number(event.currentTarget.value))}
+          aria-describedby="bg-rotation-hint"
+        >
+          {#each ROTATION_INTERVALS as minutes}
+            <option value={minutes}>{minutes} 分鐘</option>
+          {/each}
+        </select>
+      </div>
+      <p id="bg-rotation-hint" class="rotation-hint">
+        每 {$backgroundState.intervalMinutes} 分鐘隨機換一張；關閉設定、持續聽同一電台也會輪播。
+      </p>
+    {/if}
+    {#if $backgroundState.error}
+      <p class="rotation-hint" role="status">{$backgroundState.error}</p>
+    {/if}
   </div>
 
   <!-- LAYER 3: 自適應微調操作區 (Adaptive Details Area) -->
@@ -678,7 +180,7 @@
       <div class="adaptive-panel bing-panel">
         <div class="panel-info-row">
           <div class="panel-badge">
-            {currentMode === "fixed" ? "今日官方精選 1080P" : "Bing 歷年圖庫隨選"}
+            {currentMode === "fixed" ? "今日官方精選 1080P" : "Bing 風光隨機輪播"}
           </div>
           <span class="device-hint">
             {isMobileDevice() ? "📱 手機版直式" : "🖥️ 桌面高畫質"}
@@ -697,7 +199,7 @@
             type="button"
             class="action-button primary"
             disabled={isLoadingBing}
-            on:click={() => fetchAndSetBingWallpaper(currentMode === "random")}
+            on:click={refreshBackground}
           >
             {#if isLoadingBing}
               <Loader2 size={15} class="spin" />
@@ -722,8 +224,8 @@
 
         <p class="panel-desc">
           {currentMode === "fixed"
-            ? "當前壁紙已鎖定，刷新頁面將保持此照片。"
-            : "隨選高解析真人寫真與人像攝影，隨時探索新視角。"}
+            ? "目前照片已固定，重新開啟頁面也會保留。"
+            : "從人像圖庫自動隨機換圖，也可以隨時手動換一張。"}
         </p>
 
         <div class="actions-row">
@@ -731,7 +233,7 @@
             type="button"
             class="action-button beauty-action"
             disabled={isLoadingBeauty}
-            on:click={fetchAndSetBeautyWallpaper}
+            on:click={refreshBackground}
           >
             {#if isLoadingBeauty}
               <Loader2 size={15} class="spin" />
@@ -819,7 +321,7 @@
               <button
                 type="button"
                 class="action-button local-action"
-                on:click={randomBg}
+                on:click={refreshBackground}
                 title="隨機切換 10 款插畫"
               >
                 <Dices size={16} />
@@ -1045,6 +547,39 @@
   .capsule-mode-btn:focus-visible {
     outline: 2px solid #38bdf8;
     outline-offset: 2px;
+  }
+
+  .rotation-settings {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    color: #e2e8f0;
+    font-size: 13px;
+  }
+
+  .rotation-settings select {
+    color-scheme: dark;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font: inherit;
+  }
+
+  .rotation-settings select:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+  }
+
+  .rotation-hint {
+    margin: 8px 0 0;
+    color: #cbd5e1;
+    font-size: 12px;
+    line-height: 1.6;
   }
 
   /* Adaptive Details Area */

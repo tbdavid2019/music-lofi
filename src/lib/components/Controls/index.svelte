@@ -166,6 +166,9 @@
       right: auto;
       left: auto;
       transform: none;
+      /* Fixed mobile panels must use the viewport as their containing block. */
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
       padding: 0 4px;
       gap: 4px;
       height: 42px;

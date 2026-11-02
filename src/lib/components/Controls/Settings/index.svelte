@@ -459,6 +459,7 @@
 
     .settings-container {
       position: fixed;
+      box-sizing: border-box;
       top: 64px;
       left: 12px;
       right: 12px;

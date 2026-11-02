@@ -10,6 +10,7 @@
   import PWAInstallPrompt from "./lib/components/PWA/PWAInstallPrompt.svelte";
   import { initPWA } from "./lib/stores/pwaStore";
   import { bgUrl } from "./lib/stores/bgStore";
+  import { initBackgroundController } from "./lib/stores/backgroundController";
   import { radioStore, setMainVolume } from "./lib/stores/radioStore";
   import { isRainingStore, isLightningFlashingStore } from "./lib/stores/ambientVisualStore";
   import { isIdleStore, initIdleDetector } from "./lib/stores/idleStore";
@@ -68,6 +69,7 @@
     checkImageComplete();
     cleanupIdle = initIdleDetector();
     cleanupPWA = initPWA();
+    const cleanupBackground = initBackgroundController();
 
     // Check and apply deep link share state
     const shared = parseShareUrl();
@@ -116,6 +118,7 @@
     window.addEventListener("lofi:showToast", onShowToast);
 
     return () => {
+      cleanupBackground();
       window.removeEventListener("lofi:showToast", onShowToast);
     };
   });

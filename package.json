@@ -11,6 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --test tests/*.test.mjs",
     "tauri": "tauri",
     "tauri:d": "tauri dev",
     "tauri:b": "tauri build"

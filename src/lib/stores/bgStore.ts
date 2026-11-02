@@ -85,7 +85,7 @@ function computeInitialBg(): string {
 
     const useBing = localStorage.getItem("use-bing-api") === "true";
     const useBeauty = localStorage.getItem("use-beauty-api") === "true";
-    const syncStation = localStorage.getItem("bg-sync-station") !== "false";
+    const syncStation = localStorage.getItem("bg-sync-station") !== "false" && localStorage.getItem("bg-mode") !== "random";
     const curStation = localStorage.getItem("LofiEngine_Station") || "lofi";
 
     if (!useBing && !useBeauty) {
@@ -120,30 +120,3 @@ function computeInitialBg(): string {
 // Initialized so App.svelte always has a valid initial background URL
 export const bgUrl = writable<string>(computeInitialBg());
 export const bgTitle = writable<string>("");
-
-// Global fallback station listener for App (registered once per window)
-if (typeof window !== "undefined" && !(window as any).__lofiBgStationListenerAttached) {
-  (window as any).__lofiBgStationListenerAttached = true;
-  window.addEventListener("stationChange", (e: any) => {
-    try {
-      const useBing = localStorage.getItem("use-bing-api") === "true";
-      const useBeauty = localStorage.getItem("use-beauty-api") === "true";
-      const syncStation = localStorage.getItem("bg-sync-station") !== "false";
-      if (!useBing && !useBeauty && syncStation) {
-        const station = e.detail;
-        if (station && station.id) {
-          const newId = getLocalBgByStation(station.id);
-          localStorage.setItem("bg-id", newId.toString());
-          localStorage.setItem("activeBg", newId.toString());
-          bgUrl.set(getLocalBgPath(newId));
-          const meta = LOCAL_BACKGROUNDS.find((b) => b.id === newId);
-          if (meta) {
-            bgTitle.set(`${meta.label} - ${meta.subtitle}`);
-          }
-        }
-      }
-    } catch {
-      // Ignore storage error
-    }
-  });
-}

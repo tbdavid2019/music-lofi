@@ -382,31 +382,18 @@ All your presets, instrument volumes, and configurations are safely stored in yo
 
 Enjoy a fresh look every time you open the app:
 
-#### Bing 每日高清桌布 (新功能!) 🌐
+#### 桌布來源與隨機輪播
 
-- **一鍵切換**: 點擊 "Bing 每日桌布" 按鈕使用 Bing API 提供的高清背景
-- **智能設備偵測**: 自動識別設備類型
-  - 📱 **手機版**: 使用 `bing.img.run/m.php` (手機優化)
-  - 💻 **桌面版**: 使用 `bing.img.run/1920x1080.php` (高解析度)
-- **自動每日更新**: 每天自動檢測並更新為最新的 Bing 每日桌布
-- **智能快取**: 同一天內使用快取，避免重複載入
-- **自動回退**: 若 API 載入失敗，自動切換到本地背景
-- **即時更新**: 手動點擊按鈕可隨時更新到最新桌布
+- **三種來源**：Bing 官方風光、人像寫真、10 款原創插畫，共用相同的展示模式。
+- **隨機輪播**：預設每 **5 分鐘**隨機更換一張，可改為 1、5、10、15 或 30 分鐘；設定會自動儲存。
+- **持續運作**：關閉設定面板或長時間收聽同一電台，輪播仍持續。分頁從休眠恢復時，已到期的輪播會補換一張。
+- **立即換圖**：點擊「換一張」或「隨機切換」後，從新圖片重新計算完整輪播間隔。
+- **固定 / 手動精選**：保留目前圖片並停止計時，可手動換圖；Bing 與人像在重新開啟頁面時保留已儲存的圖片，插畫另依電台同步設定還原。
+- **電台同步**：原創插畫在固定模式下可開啟「隨電台同步切換主題」；隨機輪播由計時控制。
+- **載入與重試**：Bing 與人像會先驗證圖片可載入，再套用。來源暫時失敗時保留目前圖片，隨機模式於下一輪自動重試。
 
-#### 本地背景隨機功能
+**使用方式**：按 `O` 開啟設定 →「外觀桌布」→ 選擇來源與「隨機輪播」。
 
-- **Auto-random on first load**: When you first open the app, a random background is selected automatically
-- **Manual random button**: Click the "🔄 隨機本地背景" button to randomly select from 10 built-in backgrounds
-- **Smart selection**: Ensures the new random background is different from the current one
-
-**How to access**: Press `J` key → Background section → Choose between Bing API or local backgrounds
-
-**Benefits**:
-
-- 🌍 Access thousands of high-quality Bing wallpapers
-- 📱 Automatically adapts to your device (mobile/desktop)
-- 📦 Fallback to 10 beautiful built-in backgrounds
-- 🔒 Reliable and always works even without internet
 
 ---
 
