@@ -1,5 +1,14 @@
 # 更新日誌 (Changelog)
 
+## [1.5.4] - 2026-11-12
+
+### 🛡️ Runtime & Security Hardening (Node.js 26.13.1)
+- **CI/CD 建置環境升級至 Node.js 26 (`v26.13.1`)**:
+  - `.nvmrc` 更新為 `26.13.1`。
+  - GitHub Actions 工作流程（`.github/workflows/deploy.yml` 與 `publish.yml`）更新 `node-version` 為 `'26.13.1'`。
+  - 完整防護 Node.js 官方 2026-11-11 安全公告修復之多項 High severity 安全性漏洞。
+
+
 ## [1.5.3] - 2026-10-30
 
 ### 📲 完整 PWA 支援與智慧主動安裝提示 (Active PWA Install Prompt) & 🎵 音樂圖示全面重構為 Lucide Eighth-Notes
