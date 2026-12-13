@@ -1,5 +1,10 @@
 # 更新日誌 (Changelog)
 
+## [Unreleased] - 2026-12-14
+
+### 📊 分析追蹤器由 Flow 改為 InsightFlare
+- **更換追蹤器 (`index.html`)**：移除舊 Flow 追蹤 script，改用 InsightFlare（siteId `e1293dd1-f828-4dc3-81a3-2393274a792e`）。
+
 ## [1.5.4] - 2026-11-12
 
 ### 🛡️ Runtime & Security Hardening (Node.js 26.13.1)
