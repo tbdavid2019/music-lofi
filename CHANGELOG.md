@@ -2,6 +2,9 @@
 
 ## [Unreleased] - 2026-12-20
 
+### 🛡️ 安全性修補（Vite 6.4.6）
+- **修復 Dependabot Critical 警示 #113（`CVE-2026-140097` / `GHSA-p4f5-76q4-ffq7`）**：將 `vite` 由 `6.4.5` 升級至 `6.4.6`（`package.json` 與 `pnpm-lock.yaml`），修補虛擬模組 ID 未跳脫造成的 dev server RCE 漏洞。
+
 ### 📱 正式站視覺驗證修復（行動端雙列播放器、音軌按鈕與可讀性）
 - **修復行動端底部播放器擠壓與遮蔽 (`PlayButton.svelte`, `TrackList/index.svelte`, `PWAInstallPrompt.svelte`)**：
   - 將手機端（`<=640px`）播放器重構為整潔雙列（上方完整顯示電台標題／副標與等化器，下方左右配置頻道／分享與播放控制），避免文字折行重疊並遮蔽收合的「顯示音軌」按鈕。
