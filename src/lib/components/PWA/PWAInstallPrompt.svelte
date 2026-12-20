@@ -615,7 +615,7 @@
   /* Mobile Responsive */
   @media only screen and (max-width: 600px) {
     .pwa-install-banner {
-      bottom: max(144px, calc(env(safe-area-inset-bottom) + 138px)); /* Clear mobile player bar & collapsed TrackList pill */
+      bottom: max(212px, calc(env(safe-area-inset-bottom) + 206px)); /* Clear 2-row player bar & collapsed TrackList pill */
       right: 14px;
       left: 14px;
       width: auto;

@@ -2,6 +2,14 @@
 
 ## [Unreleased] - 2026-12-20
 
+### 📱 正式站視覺驗證修復（行動端雙列播放器、音軌按鈕與可讀性）
+- **修復行動端底部播放器擠壓與遮蔽 (`PlayButton.svelte`, `TrackList/index.svelte`, `PWAInstallPrompt.svelte`)**：
+  - 將手機端（`<=640px`）播放器重構為整潔雙列（上方完整顯示電台標題／副標與等化器，下方左右配置頻道／分享與播放控制），避免文字折行重疊並遮蔽收合的「顯示音軌」按鈕。
+  - 上移收合音軌列至 `bottom: max(152px, ...)` 並上移 PWA 安裝橫幅至 `bottom: max(212px, ...)`。
+- **提升細節可讀性與語意階層 (`TrackList/index.svelte`, `Info.svelte`, `SocialLinks.svelte`)**：
+  - 放大 `.ambience-hint` 至 `11.5px` 並提升對比；補齊 `<h2 class="sr-only">環境音軌</h2>` 修復標題跳級。
+  - 將 `Info.svelte` 安裝按鈕陰影改為中性陰影；`SocialLinks.svelte` 補上 `GitHub` 文字標籤。
+
 ### 🧹 專案瘦身、檔案清理、版號同步與 README 重寫
 - **移除未追蹤衝突檔與防護**：刪除全部 13 個 Syncthing `*.sync-conflict-*` 檔案，並將 `*.sync-conflict-*` 加入 `.gitignore`。
 - **依賴與資源瘦身**：

@@ -3,8 +3,14 @@
 </script>
 
 <div class="social-links">
-  <a href="https://github.com/tbdavid2019/music-lofi" target="_blank" rel="noreferrer" aria-label="GitHub Repository">
-    <CodeXml size={22} />
+  <a
+    href="https://github.com/tbdavid2019/music-lofi"
+    target="_blank"
+    rel="noreferrer"
+    aria-label="前往 GitHub 專案頁面"
+  >
+    <CodeXml size={16} />
+    <span>GitHub</span>
   </a>
 </div>
 
@@ -12,14 +18,23 @@
   .social-links {
     display: flex;
     align-items: center;
-    padding: 0 10px;
-    margin-top: 5px;
+    margin-top: 6px;
   }
   .social-links a {
-    margin-right: 20px;
-    color: white;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #e2e8f0;
+    font-size: 13px;
+    text-decoration: none;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
   .social-links a:hover {
-    opacity: 80%;
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
   }
 </style>

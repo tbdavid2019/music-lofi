@@ -621,9 +621,43 @@
   /* RWD for Mobile */
   @media (max-width: 640px) {
     .radio-player-container {
-      bottom: max(16px, env(safe-area-inset-bottom));
-      padding: 8px 12px;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      padding: 10px 12px;
       gap: 8px;
+      flex-direction: column;
+      align-items: stretch;
+      border-radius: 20px;
+    }
+
+    .station-info-btn {
+      width: 100%;
+      padding: 2px 4px;
+      gap: 10px;
+    }
+
+    .station-icon-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+    }
+
+    .station-title-row {
+      flex-wrap: nowrap;
+      gap: 6px;
+    }
+
+    .station-title {
+      font-size: 0.92rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .station-sublabel {
+      font-size: 0.76rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .station-desc {
@@ -631,15 +665,24 @@
     }
 
     .equalizer {
-      display: none;
+      display: flex;
     }
 
-    .drawer-btn-label {
-      display: none;
+    .controls-row {
+      width: 100%;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     .btn-drawer-toggle {
-      padding: 0 8px;
+      padding: 0 10px;
+      height: 36px;
+    }
+
+    .btn-quick-share {
+      width: 36px;
+      height: 36px;
     }
 
     .btn-nav {

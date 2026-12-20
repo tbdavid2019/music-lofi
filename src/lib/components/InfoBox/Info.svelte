@@ -261,7 +261,7 @@
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.35);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.38);
     transition: filter 0.2s ease, transform 0.2s ease;
   }
   .pwa-install-app-btn:hover {

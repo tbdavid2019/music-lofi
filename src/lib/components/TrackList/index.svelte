@@ -206,6 +206,7 @@
 </script>
 
 <div class="track-list" class:mobile-visible={isMobileVisible}>
+  <h2 class="sr-only">環境音軌</h2>
   <!-- Mobile toggle button -->
   <button
     type="button"
@@ -340,8 +341,8 @@
   }
 
   .ambience-hint {
-    font-size: 10px;
-    color: rgba(255, 255, 255, 0.6);
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.78);
   }
 
   .ambience-buttons {
@@ -456,12 +457,12 @@
 
   @media only screen and (max-width: 600px) {
     .track-list {
-      width: 95vw;
+      width: calc(100vw - 28px);
       height: auto;
-      max-height: 62dvh;
+      max-height: calc(100dvh - 220px);
       padding: 0;
       position: fixed;
-      bottom: max(142px, calc(env(safe-area-inset-bottom) + 136px));
+      bottom: max(152px, calc(env(safe-area-inset-bottom) + 148px));
       left: 50%;
       transform: translateX(-50%);
       background: rgba(15, 18, 28, 0.94);
@@ -472,11 +473,12 @@
       overflow: hidden;
       transition: max-height 0.3s ease, bottom 0.3s ease;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      z-index: 35;
     }
 
     .track-list:not(.mobile-visible) {
-      max-height: 50px;
-      bottom: max(88px, calc(env(safe-area-inset-bottom) + 82px));
+      max-height: 48px;
+      bottom: max(152px, calc(env(safe-area-inset-bottom) + 148px));
     }
     
     .track-list:not(.mobile-visible) .wrapper,
