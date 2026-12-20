@@ -1,169 +1,219 @@
 <script lang="ts">
-  import { CloudRain } from "@lucide/svelte";
+  import { CloudRain, Loader2 } from "@lucide/svelte";
   import { onDestroy, onMount } from "svelte";
-  import * as Tone from "tone";
   import { isRainingStore } from "../../../stores/ambientVisualStore";
+  import { assetUrl, hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   export let volume: number;
 
-  const AMBIENT_GAIN_DB = 4;
-  const CROSSFADE_DURATION = 4; // Longer crossfade for smoothness
-  const RAIN_URL = "assets/engine/effects/rain.mp3";
+  const CROSSFADE_MS = 3000;
+  const FADE_OUT_MS = 700;
+  const RAIN_URL = assetUrl("assets/engine/effects/rain.mp3");
 
-  const linearToDb = (value: number) =>
-    value === 0 ? -Infinity : 20 * Math.log10(value) + AMBIENT_GAIN_DB;
-
-  let playerA: Tone.Player | null = null;
-  let playerB: Tone.Player | null = null;
-  let gainA: Tone.Gain | null = null;
-  let gainB: Tone.Gain | null = null;
-  let masterVolume: Tone.Volume | null = null;
-  let toneStarted = false;
+  let audioA: HTMLAudioElement | null = null;
+  let audioB: HTMLAudioElement | null = null;
+  let activeSlot: "A" | "B" = "A";
   let isRaining = false;
-  let scheduleId: number | null = null;
-  let activePlayer: "A" | "B" = "A";
-  let audioBuffer: Tone.ToneAudioBuffer | null = null;
+  let isLoading = false;
+  let crossfadeTimer: ReturnType<typeof setTimeout> | null = null;
+  let fadeInterval: ReturnType<typeof setInterval> | null = null;
+  let stopTimeout: ReturnType<typeof setTimeout> | null = null;
+  let opSeq = 0;
 
-  async function ensureToneStarted() {
-    if (!toneStarted) {
-      await Tone.start();
-      toneStarted = true;
+  function clampVol(v: number): number {
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+  }
+
+  function clearTimers() {
+    if (crossfadeTimer) {
+      clearTimeout(crossfadeTimer);
+      crossfadeTimer = null;
+    }
+    if (fadeInterval) {
+      clearInterval(fadeInterval);
+      fadeInterval = null;
+    }
+    if (stopTimeout) {
+      clearTimeout(stopTimeout);
+      stopTimeout = null;
     }
   }
 
-  async function setupPlayers() {
-    if (playerA) return;
-
-    masterVolume = new Tone.Volume(linearToDb(volume)).toDestination();
-    
-    // Use Gain nodes for linear crossfading (smoother than decibel Volume nodes)
-    gainA = new Tone.Gain(1).connect(masterVolume);
-    gainB = new Tone.Gain(0).connect(masterVolume);
-
-    audioBuffer = new Tone.ToneAudioBuffer();
-    await audioBuffer.load(RAIN_URL);
-
-    playerA = new Tone.Player({
-      url: audioBuffer,
-      loop: false,
-      autostart: false,
-    }).connect(gainA);
-
-    playerB = new Tone.Player({
-      url: audioBuffer,
-      loop: false,
-      autostart: false,
-    }).connect(gainB);
+  function createAudio(): HTMLAudioElement {
+    const el = new Audio(RAIN_URL);
+    el.preload = "auto";
+    el.loop = false;
+    el.volume = 0;
+    return el;
   }
 
-  async function toggleRain() {
-    if (!playerA) {
-      await ensureToneStarted();
-      await setupPlayers();
+  function ensureElements() {
+    if (typeof window === "undefined") return;
+    if (!audioA) audioA = createAudio();
+    if (!audioB) audioB = createAudio();
+  }
+
+  function scheduleCrossfade(current: HTMLAudioElement, seq: number) {
+    const duration = current.duration;
+    if (!Number.isFinite(duration) || duration <= CROSSFADE_MS / 1000 + 1) {
+      // Fallback to native looping when duration isn't available yet
+      current.loop = true;
+      return;
     }
+    current.loop = false;
+    const waitMs = Math.max(500, (duration - current.currentTime) * 1000 - CROSSFADE_MS);
+    if (crossfadeTimer) clearTimeout(crossfadeTimer);
+    crossfadeTimer = setTimeout(() => {
+      if (seq !== opSeq || !isRaining) return;
+      performCrossfade(seq);
+    }, waitMs);
+  }
 
-    if (!playerA || !playerB) return;
+  function performCrossfade(seq: number) {
+    if (!audioA || !audioB) return;
+    const incoming = activeSlot === "A" ? audioB : audioA;
+    const outgoing = activeSlot === "A" ? audioA : audioB;
+    activeSlot = activeSlot === "A" ? "B" : "A";
 
-    if (isRaining) {
-      stopRain();
-    } else {
-      await ensureToneStarted();
-      startRain();
+    incoming.currentTime = 0;
+    incoming.volume = 0;
+    incoming.play().catch((err) => {
+      console.warn("[Rain] Crossfade play failed:", err);
+      if (seq === opSeq) {
+        outgoing.loop = true;
+      }
+    });
+
+    const steps = 20;
+    const stepMs = CROSSFADE_MS / steps;
+    let step = 0;
+    if (fadeInterval) clearInterval(fadeInterval);
+    fadeInterval = setInterval(() => {
+      if (seq !== opSeq || !isRaining) {
+        if (fadeInterval) clearInterval(fadeInterval);
+        fadeInterval = null;
+        return;
+      }
+      step++;
+      const progress = Math.min(1, step / steps);
+      const targetVol = clampVol(volume);
+      incoming.volume = targetVol * progress;
+      outgoing.volume = targetVol * (1 - progress);
+      if (progress >= 1) {
+        if (fadeInterval) clearInterval(fadeInterval);
+        fadeInterval = null;
+        outgoing.pause();
+        outgoing.currentTime = 0;
+        scheduleCrossfade(incoming, seq);
+      }
+    }, stepMs);
+  }
+
+  async function startRain() {
+    ensureElements();
+    if (!audioA || !audioB) return;
+
+    const seq = ++opSeq;
+    clearTimers();
+    activeSlot = "A";
+    isLoading = true;
+
+    const targetVol = clampVol(volume);
+    audioA.currentTime = 0;
+    audioA.volume = targetVol;
+    audioB.pause();
+    audioB.currentTime = 0;
+    audioB.volume = 0;
+
+    try {
+      await audioA.play();
+      if (seq !== opSeq) {
+        audioA.pause();
+        return;
+      }
+      isRaining = true;
+      isRainingStore.set(true);
+      if (Number.isFinite(audioA.duration) && audioA.duration > 0) {
+        scheduleCrossfade(audioA, seq);
+      } else {
+        audioA.loop = true;
+        audioA.addEventListener(
+          "loadedmetadata",
+          () => {
+            if (seq === opSeq && isRaining && audioA) {
+              scheduleCrossfade(audioA, seq);
+            }
+          },
+          { once: true }
+        );
+      }
+    } catch (err) {
+      console.warn("[Rain] Audio play error:", err);
+      if (seq === opSeq) {
+        isRaining = false;
+        isRainingStore.set(false);
+        window.dispatchEvent(
+          new CustomEvent("lofi:showToast", {
+            detail: "雨聲音效暫時無法播放，請再試一次。",
+          })
+        );
+      }
+    } finally {
+      if (seq === opSeq) isLoading = false;
     }
-
-    isRaining = !isRaining;
-    isRainingStore.set(isRaining);
-  }
-
-  function startRain() {
-    if (!playerA || !playerB || !gainA || !gainB || !audioBuffer) return;
-
-    activePlayer = "A";
-    gainA.gain.value = 1;
-    gainB.gain.value = 0;
-    
-    const startTime = Tone.now() + 0.1;
-    playerA.start(startTime);
-
-    const duration = audioBuffer.duration;
-    if (duration <= 0) return;
-
-    // Schedule the next crossfade precisely
-    const interval = duration - CROSSFADE_DURATION;
-    
-    // Clear any existing schedule
-    if (scheduleId !== null) Tone.Transport.clear(scheduleId);
-
-    // Initial scheduling
-    scheduleNextCrossfade(interval);
-    
-    if (Tone.Transport.state !== "started") {
-      Tone.Transport.start();
-    }
-  }
-
-  function scheduleNextCrossfade(interval: number) {
-    scheduleId = Tone.Transport.scheduleOnce((time) => {
-      if (!isRaining) return;
-      performCrossfade(time);
-      // Recursively schedule next
-      scheduleNextCrossfade(interval);
-    }, `+${interval}`);
-  }
-
-  function performCrossfade(time: number) {
-    if (!playerA || !playerB || !gainA || !gainB) return;
-
-    const incoming = activePlayer === "A" ? playerB : playerA;
-    const outgoing = activePlayer === "A" ? playerA : playerB;
-    const incomingGain = activePlayer === "A" ? gainB : gainA;
-    const outgoingGain = activePlayer === "A" ? gainA : gainB;
-
-    // Start incoming player precisely at crossfade time
-    incoming.start(time);
-    
-    // Linear gain ramps are much smoother for noise/ambient loops
-    incomingGain.gain.setValueAtTime(0, time);
-    incomingGain.gain.linearRampToValueAtTime(1, time + CROSSFADE_DURATION);
-
-    outgoingGain.gain.setValueAtTime(1, time);
-    outgoingGain.gain.linearRampToValueAtTime(0, time + CROSSFADE_DURATION);
-
-    // Stop outgoing player after fade out completes
-    outgoing.stop(time + CROSSFADE_DURATION + 0.1);
-
-    activePlayer = activePlayer === "A" ? "B" : "A";
   }
 
   function stopRain() {
-    if (scheduleId !== null) {
-      Tone.Transport.clear(scheduleId);
-      scheduleId = null;
+    const seq = ++opSeq;
+    clearTimers();
+    isRaining = false;
+    isLoading = false;
+    isRainingStore.set(false);
+
+    const a = audioA;
+    const b = audioB;
+    const startA = a ? a.volume : 0;
+    const startB = b ? b.volume : 0;
+    const steps = 14;
+    const stepMs = FADE_OUT_MS / steps;
+    let step = 0;
+
+    fadeInterval = setInterval(() => {
+      if (seq !== opSeq) {
+        if (fadeInterval) clearInterval(fadeInterval);
+        fadeInterval = null;
+        return;
+      }
+      step++;
+      const factor = Math.max(0, 1 - step / steps);
+      if (a) a.volume = startA * factor;
+      if (b) b.volume = startB * factor;
+      if (step >= steps) {
+        if (fadeInterval) clearInterval(fadeInterval);
+        fadeInterval = null;
+      }
+    }, stepMs);
+
+    stopTimeout = setTimeout(() => {
+      if (seq !== opSeq) return;
+      a?.pause();
+      b?.pause();
+      stopTimeout = null;
+    }, FADE_OUT_MS + 60);
+  }
+
+  function toggleRain() {
+    if (isLoading) return;
+    if (isRaining) {
+      stopRain();
+    } else {
+      startRain();
     }
-    
-    // Fade out everything
-    const now = Tone.now();
-    if (gainA) gainA.gain.rampTo(0, 0.8, now);
-    if (gainB) gainB.gain.rampTo(0, 0.8, now);
-    
-    setTimeout(() => {
-      try { playerA?.stop(); } catch(e) {}
-      try { playerB?.stop(); } catch(e) {}
-    }, 1000);
   }
 
   const handleKeydown = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        target.closest("input, textarea, [contenteditable='true']"))
-    ) {
-      return;
-    }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target) || hasOpenModal()) return;
     if (
       e.key === "a" ||
       e.key === "A" ||
@@ -181,18 +231,21 @@
   });
 
   onDestroy(() => {
-    window.removeEventListener("keydown", handleKeydown);
-    if (scheduleId !== null) Tone.Transport.clear(scheduleId);
+    opSeq++;
+    clearTimers();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("keydown", handleKeydown);
+    }
     isRainingStore.set(false);
-    playerA?.dispose();
-    playerB?.dispose();
-    gainA?.dispose();
-    gainB?.dispose();
-    masterVolume?.dispose();
+    audioA?.pause();
+    audioB?.pause();
+    audioA = null;
+    audioB = null;
   });
 
-  $: if (masterVolume) {
-    masterVolume.volume.value = linearToDb(volume);
+  $: if (isRaining && !fadeInterval) {
+    const active = activeSlot === "A" ? audioA : audioB;
+    if (active) active.volume = clampVol(volume);
   }
 </script>
 
@@ -203,9 +256,14 @@
     class:active={isRaining}
     on:click={toggleRain}
     title="雨聲 (R / Q / A)"
-    aria-label="Rain"
+    aria-label="雨聲"
+    aria-pressed={isRaining}
   >
-    <CloudRain size={22} color={isRaining ? "black" : "white"} />
+    {#if isLoading}
+      <span class="spin-icon"><Loader2 size={18} color="white" /></span>
+    {:else}
+      <CloudRain size={20} color={isRaining ? "black" : "white"} />
+    {/if}
   </button>
 </div>
 
@@ -214,18 +272,32 @@
     color: white;
     border-radius: 50%;
     aspect-ratio: 1/1;
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     display: flex;
     align-items: center;
     justify-content: center;
     background-color: transparent;
     border: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+  }
+  .effect-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
   }
   .effect-btn.active {
     background-color: white;
   }
+  .effect-btn:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+  }
+  .spin-icon {
+    display: inline-flex;
+    animation: rain-spin 1s linear infinite;
+  }
+  @keyframes rain-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
 </style>
-

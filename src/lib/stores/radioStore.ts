@@ -1,4 +1,5 @@
 import { writable, derived, get } from "svelte/store";
+import { safeGetItem, safeSetItem } from "../utils/storage";
 
 export type StationIcon =
   | "coffee"
@@ -181,17 +182,12 @@ function getInitialStationId(): string {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlStation = urlParams.get("st");
-      if (urlStation) {
-        if (STATIONS.some((s) => s.id === urlStation)) {
-          return urlStation;
-        }
-        if (urlStation === "nightwave") {
-          return "nightwave";
-        }
+      if (urlStation && STATIONS.some((s) => s.id === urlStation)) {
+        return urlStation;
       }
     } catch {}
 
-    const saved = localStorage.getItem("LofiEngine_Station");
+    const saved = safeGetItem("LofiEngine_Station");
     if (saved && STATIONS.some((s) => s.id === saved)) {
       return saved;
     }
@@ -202,7 +198,7 @@ function getInitialStationId(): string {
 function getInitialVolume(): number {
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem("Volumes");
+      const raw = safeGetItem("Volumes");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (typeof parsed.main_track === "number" && !isNaN(parsed.main_track)) {
@@ -226,7 +222,7 @@ export const radioStore = writable<RadioState>({
 
 export const currentStation = derived(radioStore, ($store) => {
   return (
-    STATIONS.find((s) => s.id === $store.currentStationId) || STATIONS[1]
+    STATIONS.find((s) => s.id === $store.currentStationId) || STATIONS[0]
   );
 });
 
@@ -287,8 +283,12 @@ function getAudio(): HTMLAudioElement {
     });
 
     audio.addEventListener("error", (e) => {
+      const errorSeq = requestSeq;
+      if (audio?.dataset.reqSeq && Number(audio.dataset.reqSeq) !== errorSeq) {
+        return;
+      }
       console.warn("[radioStore] Audio error:", e);
-      handleAudioError();
+      handleAudioError(errorSeq);
     });
   }
   return audio as HTMLAudioElement;
@@ -310,19 +310,21 @@ function dispatchStationChange(station: Station) {
   }
 }
 
-function handleAudioError() {
+function handleAudioError(expectedSeq = requestSeq) {
+  if (expectedSeq !== requestSeq) return;
   const state = get(radioStore);
-  const station = STATIONS.find((s) => s.id === state.currentStationId) || STATIONS[1];
+  const station = STATIONS.find((s) => s.id === state.currentStationId) || STATIONS[0];
 
   if (!usingFallback && station.fallbackUrl) {
     console.warn(`[radioStore] Primary stream failed for ${station.name}. Trying fallback: ${station.fallbackUrl}`);
     usingFallback = true;
     radioStore.update((s) => ({ ...s, isBuffering: true, error: null }));
     const a = getAudio();
+    a.dataset.reqSeq = String(expectedSeq);
     a.src = station.fallbackUrl;
     a.load();
     a.play().catch((err) => {
-      if (err?.name === "AbortError") return;
+      if (expectedSeq !== requestSeq || err?.name === "AbortError") return;
       if (err?.name === "NotAllowedError") {
         radioStore.update((s) => ({ ...s, isPlaying: false, isBuffering: false }));
         dispatchPlayState(false);
@@ -365,11 +367,12 @@ export function playStation(stationId: string, autoPlay = true) {
   }));
 
   if (typeof window !== "undefined") {
-    localStorage.setItem("LofiEngine_Station", station.id);
+    safeSetItem("LofiEngine_Station", station.id);
   }
   dispatchStationChange(station);
 
   a.pause();
+  a.dataset.reqSeq = String(currentReq);
   a.src = station.url;
   a.load();
 
@@ -382,7 +385,7 @@ export function playStation(stationId: string, autoPlay = true) {
         return;
       }
       console.warn("[radioStore] Play error on primary stream:", err);
-      handleAudioError();
+      handleAudioError(currentReq);
     });
   } else {
     radioStore.update((s) => ({ ...s, isPlaying: false, isBuffering: false }));
@@ -406,6 +409,7 @@ export function togglePlay() {
       playStation(state.currentStationId, true);
     } else {
       const currentReq = ++requestSeq;
+      a.dataset.reqSeq = String(currentReq);
       radioStore.update((s) => ({ ...s, isBuffering: true, error: null }));
       a.play().catch((err) => {
         if (currentReq !== requestSeq || err?.name === "AbortError") return;
@@ -415,7 +419,7 @@ export function togglePlay() {
           return;
         }
         console.warn("[radioStore] Play error:", err);
-        handleAudioError();
+        handleAudioError(currentReq);
       });
     }
   }
@@ -445,7 +449,7 @@ export function setMainVolume(vol: number) {
 
   if (typeof window !== "undefined") {
     try {
-      const raw = localStorage.getItem("Volumes");
+      const raw = safeGetItem("Volumes");
       const vols = raw ? JSON.parse(raw) : {
         rain: 1,
         thunder: 1,
@@ -454,7 +458,7 @@ export function setMainVolume(vol: number) {
         main_track: 1,
       };
       vols.main_track = clamped;
-      localStorage.setItem("Volumes", JSON.stringify(vols));
+      safeSetItem("Volumes", JSON.stringify(vols));
       window.dispatchEvent(new CustomEvent("volumesUpdated", { detail: vols }));
       window.dispatchEvent(new CustomEvent("volumeChange", { detail: Math.round(clamped * 100) }));
     } catch (e) {
@@ -509,7 +513,7 @@ if (typeof window !== "undefined") {
           main_track: 1,
           ...detail.volumes,
         };
-        localStorage.setItem("Volumes", JSON.stringify(mergedVols));
+        safeSetItem("Volumes", JSON.stringify(mergedVols));
         window.dispatchEvent(new CustomEvent("volumesUpdated", { detail: mergedVols }));
         if (typeof mergedVols.main_track === "number") {
           setMainVolume(mergedVols.main_track);
@@ -519,8 +523,8 @@ if (typeof window !== "undefined") {
       }
     }
     if (typeof detail.background === "number") {
-      localStorage.setItem("activeBg", detail.background.toString());
-      localStorage.setItem("bg-id", detail.background.toString());
+      safeSetItem("activeBg", detail.background.toString());
+      safeSetItem("bg-id", detail.background.toString());
       window.dispatchEvent(new CustomEvent("changeBg", { detail: detail.background }));
     }
     if (detail.stationId) {

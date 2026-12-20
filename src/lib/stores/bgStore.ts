@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import { assetUrl } from '../utils/storage';
 
 export interface LocalBackground {
   id: number;
@@ -10,16 +11,16 @@ export interface LocalBackground {
 }
 
 export const LOCAL_BACKGROUNDS: LocalBackground[] = [
-  { id: 1, stationId: "cafe", label: "咖啡廳輕音樂", subtitle: "Cafe Lounge", path: "/assets/background/bg1.jpg" },
-  { id: 2, stationId: "lofi", label: "專注 Lo-Fi Beats", subtitle: "Lo-Fi Study", path: "/assets/background/bg2.jpg" },
-  { id: 3, stationId: "chillhop", label: "Chillhop 律動", subtitle: "Chillhop Groove", path: "/assets/background/bg3.jpg" },
-  { id: 4, stationId: "jazz", label: "深夜爵士鋼琴", subtitle: "Piano Jazz Bar", path: "/assets/background/bg4.jpg" },
-  { id: 5, stationId: "piano", label: "純淨療癒鋼琴", subtitle: "Peaceful Piano", path: "/assets/background/bg5.jpg" },
-  { id: 6, stationId: "nightwave", label: "深夜放鬆氛圍", subtitle: "Nightwave Chill", path: "/assets/background/bg6.jpg" },
-  { id: 7, ambientId: "rain", label: "聽雨夜色", subtitle: "Rainy Night Alley", path: "/assets/background/bg7.jpg" },
-  { id: 8, ambientId: "campfire", label: "星空營火", subtitle: "Starry Campfire", path: "/assets/background/bg8.jpg" },
-  { id: 9, ambientId: "jungle", label: "迷霧森林", subtitle: "Misty Forest", path: "/assets/background/bg9.jpg" },
-  { id: 10, ambientId: "waves", label: "靜謐海浪", subtitle: "Moonlit Ocean", path: "/assets/background/bg10.jpg" },
+  { id: 1, stationId: "cafe", label: "咖啡廳輕音樂", subtitle: "Cafe Lounge", path: assetUrl("assets/background/bg1.jpg") },
+  { id: 2, stationId: "lofi", label: "專注 Lo-Fi Beats", subtitle: "Lo-Fi Study", path: assetUrl("assets/background/bg2.jpg") },
+  { id: 3, stationId: "chillhop", label: "Chillhop 律動", subtitle: "Chillhop Groove", path: assetUrl("assets/background/bg3.jpg") },
+  { id: 4, stationId: "jazz", label: "深夜爵士鋼琴", subtitle: "Piano Jazz Bar", path: assetUrl("assets/background/bg4.jpg") },
+  { id: 5, stationId: "piano", label: "純淨療癒鋼琴", subtitle: "Peaceful Piano", path: assetUrl("assets/background/bg5.jpg") },
+  { id: 6, stationId: "nightwave", label: "深夜放鬆氛圍", subtitle: "Nightwave Chill", path: assetUrl("assets/background/bg6.jpg") },
+  { id: 7, ambientId: "rain", label: "聽雨夜色", subtitle: "Rainy Night Alley", path: assetUrl("assets/background/bg7.jpg") },
+  { id: 8, ambientId: "campfire", label: "星空營火", subtitle: "Starry Campfire", path: assetUrl("assets/background/bg8.jpg") },
+  { id: 9, ambientId: "jungle", label: "迷霧森林", subtitle: "Misty Forest", path: assetUrl("assets/background/bg9.jpg") },
+  { id: 10, ambientId: "waves", label: "靜謐海浪", subtitle: "Moonlit Ocean", path: assetUrl("assets/background/bg10.jpg") },
 ];
 
 /**
@@ -27,7 +28,7 @@ export const LOCAL_BACKGROUNDS: LocalBackground[] = [
  */
 export function getLocalBgPath(id: number): string {
   const clamped = Math.min(10, Math.max(1, Math.floor(id || 1)));
-  return `/assets/background/bg${clamped}.jpg`;
+  return assetUrl(`assets/background/bg${clamped}.jpg`);
 }
 
 /**
@@ -74,7 +75,7 @@ export function isLegacyBrokenUrl(url: string | null | undefined): boolean {
 // Compute initial background URL
 function computeInitialBg(): string {
   if (typeof window === "undefined") {
-    return "/assets/background/bg2.jpg";
+    return assetUrl("assets/background/bg2.jpg");
   }
 
   try {
@@ -113,7 +114,7 @@ function computeInitialBg(): string {
 
     return getLocalBgPath(getLocalBgByStation(curStation));
   } catch {
-    return "/assets/background/bg2.jpg";
+    return assetUrl("assets/background/bg2.jpg");
   }
 }
 

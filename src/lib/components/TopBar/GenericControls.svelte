@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Copy, Minus, Square, X } from "@lucide/svelte";
-  import { onMount } from "svelte";
-  
+  import { onMount, onDestroy } from "svelte";
+
   let isMaximized = false;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
 
   export let appWindow: {
     close: () => unknown;
@@ -13,58 +14,60 @@
   };
   export let noSideEffect = false;
 
+  function handleMaximize() {
+    if (isMaximized) {
+      appWindow.unmaximize();
+    } else {
+      appWindow.maximize();
+    }
+    isMaximized = !isMaximized;
+  }
+
   onMount(() => {
-    const close = document.getElementById("close-maximaze-wl");
-    const minimize = document.getElementById("minimize-wl");
-    const maximize = document.getElementById("maximaze-wl");
+    if (!noSideEffect) {
+      pollTimer = setInterval(() => {
+        appWindow.isMaximized().then((maximized) => {
+          isMaximized = maximized;
+          document.body.style.borderRadius = isMaximized ? "0px" : "10px";
+        }).catch(() => {});
+      }, 300);
+    }
+  });
 
-    close?.addEventListener("click", () => {
-      appWindow.close();
-    });
-
-    minimize?.addEventListener("click", () => {
-      appWindow.minimize();
-    });
-
-    maximize?.addEventListener("click", () => {
-      if (isMaximized) {
-        appWindow.unmaximize();
-      } else {
-        appWindow.maximize();
-      }
-      isMaximized = !isMaximized;
-    });
-
-    // watch if window is maximized
-    // from other sources apart from top bar
-    !noSideEffect && setInterval(() => {
-      appWindow.isMaximized().then((maximized) => {
-        isMaximized = maximized;
-        // Remove the rounded corners when maximized
-        if (isMaximized) {
-          document.body.style.borderRadius = "0px";
-        } else {
-          document.body.style.borderRadius = "10px";
-        }
-      });
-    }, 300);
+  onDestroy(() => {
+    if (pollTimer) clearInterval(pollTimer);
   });
 </script>
 
 <div class="controls">
-  <div class="minimize" id="minimize-wl">
+  <button
+    type="button"
+    class="minimize"
+    aria-label="最小化視窗"
+    on:click={() => appWindow.minimize()}
+  >
     <Minus size={14} />
-  </div>
-  <div class="maximize" id="maximaze-wl">
+  </button>
+  <button
+    type="button"
+    class="maximize"
+    aria-label={isMaximized ? "還原視窗大小" : "最大化視窗"}
+    on:click={handleMaximize}
+  >
     {#if isMaximized}
       <Copy size={14} />
     {:else}
       <Square size={12} />
     {/if}
-  </div>
-  <div class="close" id="close-maximaze-wl">
+  </button>
+  <button
+    type="button"
+    class="close"
+    aria-label="關閉視窗"
+    on:click={() => appWindow.close()}
+  >
     <X size={14} />
-  </div>
+  </button>
 </div>
 
 <style>
@@ -72,13 +75,16 @@
     position: absolute;
     right: 35px;
     display: flex;
-    gap: 15px;
+    gap: 10px;
     color: white;
   }
-  .controls div {
-    width: 18px;
-    height: 18px;
+  .controls button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
     background-color: transparent;
+    color: inherit;
+    border: none;
     cursor: pointer;
     border-radius: 50%;
     display: flex;
@@ -88,9 +94,7 @@
   .close:hover {
     background-color: #ff5f56;
   }
-  .minimize:hover {
-    background-color: #ffffff80;
-  }
+  .minimize:hover,
   .maximize:hover {
     background-color: #ffffff80;
   }

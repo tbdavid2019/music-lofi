@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
+  import { hasOpenModal, isEditableTarget, assetUrl, safeGetItem } from "../../utils/storage";
   import { ChevronDown, ChevronUp, Sparkles } from "@lucide/svelte";
   import TrackListItem from "./TrackListItem.svelte";
   import Rain from "../Controls/Rain/index.svelte";
@@ -19,12 +20,10 @@
   let volumes = loadVolumes();
 
   function loadVolumes() {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return { ...DEFAULT_VOLUMES, ...JSON.parse(raw) };
-      } catch (e) {}
-    }
+    try {
+      const raw = safeGetItem(STORAGE_KEY);
+      if (raw) return { ...DEFAULT_VOLUMES, ...JSON.parse(raw) };
+    } catch {}
     return { ...DEFAULT_VOLUMES };
   }
 
@@ -138,13 +137,10 @@
           activeAudios.splice(i, 1);
         }
       }
-      const savedVolume =
-        typeof localStorage !== "undefined"
-          ? localStorage.getItem(`audioVolume_${targetTrack.id}`) ?? localStorage.getItem("audioVolume")
-          : null;
+      const savedVolume = safeGetItem(`audioVolume_${targetTrack.id}`);
       const vol = savedVolume !== null ? parseFloat(savedVolume) : 0.5;
-      const audio = new Audio(`assets/engine/tracks/${targetTrack.track}`);
-      audio.volume = isNaN(vol) ? 0.5 : vol;
+      const audio = new Audio(assetUrl(`assets/engine/tracks/${targetTrack.track}`));
+      audio.volume = isNaN(vol) ? 0.5 : Math.max(0, Math.min(1, vol));
       audio.loop = true;
       audio.play().catch((err) => {
         console.warn("Audio playback failed:", err);
@@ -175,17 +171,8 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        (target.closest && target.closest("input, textarea, [contenteditable='true']")))
-    ) {
-      return;
-    }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target) || hasOpenModal()) return;
 
     if (e.key === "k" || e.key === "K") {
       stopAllTracks();
@@ -471,10 +458,10 @@
     .track-list {
       width: 95vw;
       height: auto;
-      max-height: 65vh;
+      max-height: 62dvh;
       padding: 0;
       position: fixed;
-      bottom: 100px;
+      bottom: max(142px, calc(env(safe-area-inset-bottom) + 136px));
       left: 50%;
       transform: translateX(-50%);
       background: rgba(15, 18, 28, 0.94);
@@ -483,13 +470,13 @@
       border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 16px;
       overflow: hidden;
-      transition: all 0.3s ease;
+      transition: max-height 0.3s ease, bottom 0.3s ease;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
     }
-    
+
     .track-list:not(.mobile-visible) {
       max-height: 50px;
-      bottom: 20px;
+      bottom: max(88px, calc(env(safe-area-inset-bottom) + 82px));
     }
     
     .track-list:not(.mobile-visible) .wrapper,

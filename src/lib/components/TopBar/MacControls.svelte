@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, onDestroy } from "svelte";
 
   let isMaximized = false;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+
   export let appWindow: {
     close: () => unknown;
     minimize: () => unknown;
@@ -11,76 +13,75 @@
   };
   export let noSideEffect = false;
 
+  function handleMaximize() {
+    if (isMaximized) {
+      appWindow.unmaximize();
+      isMaximized = false;
+    } else {
+      appWindow.maximize();
+      isMaximized = true;
+    }
+  }
+
   onMount(() => {
-    const close = document.getElementById("close-mac");
-    const minimize = document.getElementById("minimize-mac");
-    const maximize = document.getElementById("maximize-mac");
+    if (!noSideEffect) {
+      pollTimer = setInterval(() => {
+        appWindow.isMaximized().then((maximized) => {
+          isMaximized = maximized;
+          document.body.style.borderRadius = isMaximized ? "0px" : "10px";
+        }).catch(() => {});
+      }, 300);
+    }
+  });
 
-    close?.addEventListener("click", () => {
-      appWindow.close();
-    });
-
-    minimize?.addEventListener("click", () => {
-      appWindow.minimize();
-    });
-
-    maximize?.addEventListener("click", () => {
-      if (isMaximized) {
-        appWindow.unmaximize();
-        isMaximized = false;
-      } else {
-        appWindow.maximize();
-        isMaximized = true;
-      }
-    });
-
-    // watch if window is maximized
-    // from other sources apart from top bar
-    !noSideEffect && setInterval(() => {
-      appWindow.isMaximized().then((maximized) => {
-        isMaximized = maximized;
-        // Remove the rounded corners when maximized
-        if (isMaximized) {
-          document.body.style.borderRadius = "0px";
-        } else {
-          document.body.style.borderRadius = "10px";
-        }
-      });
-    }, 300);
+  onDestroy(() => {
+    if (pollTimer) clearInterval(pollTimer);
   });
 </script>
 
 <div class="controls">
-  <div class="close" id="close-mac"></div>
-  <div class="minimize" id="minimize-mac"></div>
-  <div class="maximize" id="maximize-mac"></div>
+  <button
+    type="button"
+    class="win-btn close"
+    aria-label="關閉視窗"
+    on:click={() => appWindow.close()}
+  ></button>
+  <button
+    type="button"
+    class="win-btn minimize"
+    aria-label="最小化視窗"
+    on:click={() => appWindow.minimize()}
+  ></button>
+  <button
+    type="button"
+    class="win-btn maximize"
+    aria-label={isMaximized ? "還原視窗大小" : "最大化視窗"}
+    on:click={handleMaximize}
+  ></button>
 </div>
 
 <style>
   .controls {
     display: flex;
-    gap: 15px;
+    gap: 10px;
+    align-items: center;
+  }
+  .win-btn {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    border-radius: 50%;
   }
   .close {
-    width: 13px;
-    height: 13px;
     background-color: #ff5f56;
-    cursor: pointer;
-    border-radius: 50%;
   }
   .minimize {
-    width: 13px;
-    height: 13px;
     background-color: #ffbd2e;
-    cursor: pointer;
-    border-radius: 50%;
   }
   .maximize {
-    width: 13px;
-    height: 13px;
     background-color: #27c93f;
-    cursor: pointer;
-    border-radius: 50%;
   }
   .maximize:hover {
     background-color: #1e9c30;

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { assetUrl } from "../../../utils/storage";
   export let isRaining = false;
+  const rainBg = `url("${assetUrl("rain.png")}")`;
 </script>
 
 <div>
   {#if isRaining}
-    <div class="rain" aria-hidden="true"></div>
+    <div class="rain" style:background-image={rainBg} aria-hidden="true"></div>
   {/if}
 </div>
 
@@ -15,8 +17,8 @@
     left: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     z-index: 10;
-    background: url("/rain.png");
     animation: rain 0.3s linear infinite;
     pointer-events: none;
   }

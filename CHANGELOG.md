@@ -1,5 +1,39 @@
 # 更新日誌 (Changelog)
 
+## [Unreleased] - 2026-12-20
+
+### 🧹 專案瘦身、檔案清理、版號同步與 README 重寫
+- **移除未追蹤衝突檔與防護**：刪除全部 13 個 Syncthing `*.sync-conflict-*` 檔案，並將 `*.sync-conflict-*` 加入 `.gitignore`。
+- **依賴與資源瘦身**：
+  - 移除已無任何引用的 `tone` 依賴（`package.json` + `pnpm-lock.yaml`），並移除重複的 `package-lock.json`（統一使用 pnpm）。
+  - 刪除未被引用的舊版音訊樣本 `public/assets/engine/PianoSamples`（10 MB）與 `public/assets/engine/DrumSamples`（204 KB）。
+- **Tauri 2 中繼資料同步**：將 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 與 `src-tauri/Cargo.lock` 版號由 `1.0.1` 同步至 `1.5.4`，並更新產品名稱與視窗標題為 `888 Music`。
+- **重寫 `README.md`**：移除過時的 Tone.js 演算法生成、`/tv` 路由、6 台電台、Tauri v1 與舊版快捷鍵說明，改寫為與目前實作一致的 12 大電台、環境混音、雙模式時鐘、PWA、無撞鍵快捷鍵、Node >=24 / pnpm 10 / Tauri 2 說明。
+
+### 🔍 Impeccable & EGM 盤點修復（無障礙、行動端層級、快捷鍵與穩定度）
+- **修復行動端 Stacking Context 與遮蔽問題 (`App.svelte`, `TrackList/index.svelte`, `PWAInstallPrompt.svelte`, `Info.svelte`)**：
+  - 移除 `.content` 的 `z-index: 20` 限制並將 `<Info />` 移至外層，避免 `Settings` / `Timer` / `Info` 被底部播放器與電台抽屜遮住。
+  - 調整手機端收合的「顯示音軌」列位置至播放器上方（含 `env(safe-area-inset-bottom)`），並上移 PWA 安裝橫幅避免重疊。
+  - 解除手機端 `<=600px` 隱藏說明視窗（`Info.svelte`）的限制，改為響應式底部卡片。
+- **修復全域快捷鍵撞鍵與彈窗鍵盤操作 (`PlayButton.svelte`, `StationDrawer.svelte`, `Info.svelte`, `CampFire`, `Thunder`, `Jungle`, `Rain`, `TrackList`, `Settings`, `TimerControl`, `Background`)**：
+  - 解除 `C`（頻道抽屜 vs 營火）與 `S`（頻道抽屜 vs 雷雨）撞鍵：頻道抽屜統一為 `C`，營火保留 `W / F`，雷雨保留 `T / S`。
+  - `StationDrawer` 的 `Enter` 改為僅於搜尋框聚焦時自動播放首選，並對 `1~9, 0, -, =` 執行 `stopPropagation()` 防止誤觸環境音軌。
+  - 各彈窗按 `ESC` 關閉時阻止冒泡，防止 `Info.svelte` 同時被誤開；新增 `StationDrawer` Focus Trap 與焦點還原。
+  - 新增 `src/lib/utils/storage.ts` 共用 `hasOpenModal()` / `isEditableTarget()` / `safeGetItem/SetItem/RemoveItem` / `assetUrl()`。
+- **修復音訊競態、資源洩漏與子路徑部署 (`Rain/index.svelte`, `radioStore.ts`, `public/sw.js`, `public/site.webmanifest`, `src/main.ts`, `index.html`)**：
+  - 將 `Rain/index.svelte` 改寫為純雙軌 HTML5 Audio 平滑交叉淡化，修復快速切換競態、過期 stop timeout 與記憶體洩漏，並加上載入中與錯誤回退提示。
+  - 修復 `radioStore.ts` `handleAudioError()` 的 `requestSeq` 競態與預設電台回退不一致（統一為 `STATIONS[0]`）。
+  - `public/sw.js` 升級為 `888-music-v4`，改以 `self.registration.scope` 計算子路徑（支援 GitHub Pages `/music-lofi/`），加入 `rain.png` 並移除不存在的 `/app-icon.png`。
+  - 修復 `public/site.webmanifest` 三個 PWA 捷徑參數（`?station=` → `?st=`），並在 Tauri 桌面端略過 Service Worker 註冊。
+  - 修復 `App.svelte` 分享連結初始化順序，避免啟動時重複載入桌布；`wallpaperSources.ts` 加入 HTTPS 協定驗證、Fisher-Yates 洗牌與 `probeImage` 逾時清理。
+- **無障礙、對比度、透明度滑桿與動態體驗 (`styles.css`, `UIConfig.svelte`, `PresetManager.svelte`, `Volume.svelte`, `ClockWidget.svelte`, `TopBar/*`, `NewFeatures.svelte`, `ShortCuts.svelte`)**：
+  - 修復 `--menu-opacity` 被 `max(..., 0.92/0.94)` 卡住導致滑桿幾乎無效的問題，並將 `Settings` / `TimerControl` 與 `UIConfig` 範圍對齊為 `0.45`–`1.0`。
+  - 新增全域 `:focus-visible` 焦點環與 `@media (prefers-reduced-motion: reduce)` 支援，將閃電特效改為單次柔和微閃。
+  - 修復 `TrackListItem.svelte` 音量滑桿巢狀於 `role="button"` 的無效 ARIA 結構、補齊環境音效 `aria-pressed`、改寫 `TopBar` 視窗控制鈕為 `<button>` 並清除 `setInterval`。
+  - 提升多處按鈕／佔位符對比度（`btn-save`, `btn-load`, `pwa-btn-install`, `step-num`, `btn-play-pause.playing`, `search-input::placeholder`, `sq-status`），將 `PresetManager` 的 `alert()`/`confirm()` 改為 Toast 與兩段式內嵌確認，並強化匯入驗證與 ID 去重。
+  - 移除全域 `contextmenu` 封鎖，統一版號至 `1.5.4`（`package.json`, `index.html`, `Info.svelte`），並修正 `NewFeatures.svelte`（6 → 12 頻道、定時器說明）與 `ShortCuts.svelte` 過時文案。
+  - 將等化器 `bounce`/`miniBounce` `height` 動畫改為 GPU `transform: scaleY()`，移除過時的彈性曲線。
+
 ## [Unreleased] - 2026-12-14
 
 ### 📊 分析追蹤器由 Flow 改為 InsightFlare

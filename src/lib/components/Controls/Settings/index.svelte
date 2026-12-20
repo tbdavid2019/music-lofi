@@ -5,6 +5,7 @@
   import Background from "./Background.svelte";
   import Volume from "./Volume.svelte";
   import PresetManager from "./PresetManager.svelte";
+  import { hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   type SettingsTab = "appearance" | "volume" | "presets";
 
@@ -24,25 +25,20 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        target.closest("input, textarea, [contenteditable='true']"))
-    ) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target)) {
       return;
     }
-    // ESC key closes settings
+    // ESC key closes settings and prevents Info box from opening
     if (e.key === "Escape" && isActive) {
       e.preventDefault();
+      e.stopPropagation();
       isActive = false;
       return;
     }
-    // 'o', 'O', or ',' opens settings
+    // 'o', 'O', or ',' opens/closes settings (when no other modal is blocking)
     if (e.key === "o" || e.key === "O" || e.key === ",") {
+      if (!isActive && hasOpenModal()) return;
       toggle();
     }
   }
@@ -82,7 +78,7 @@
     class:active={isActive}
     on:click={toggle}
     title="系統設定 (O)"
-    aria-label="Settings"
+    aria-label="系統設定"
     aria-expanded={isActive}
   >
     <Settings size={18} color="currentColor" />
@@ -97,7 +93,7 @@
       aria-hidden="true"
     ></div>
 
-    <div class="settings-container" role="dialog" aria-label="系統設定面板">
+    <div class="settings-container" role="dialog" aria-modal="true" aria-label="系統設定面板">
       <!-- Header -->
       <div class="settings-header">
         <div class="header-left">
@@ -172,7 +168,7 @@
 
       <!-- Footer Info -->
       <footer class="settings-footer">
-        <small class="info-label">按 <kbd>ESC</kbd> 檢視快捷鍵與說明 · 按 <kbd>O</kbd> 開關設定</small>
+        <small class="info-label">按 <kbd>ESC</kbd> 關閉面板 · 按 <kbd>O</kbd> 開關設定</small>
       </footer>
     </div>
   {/if}
@@ -257,7 +253,7 @@
     border-radius: 20px;
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
-    background-color: rgb(15 18 28 / max(var(--menu-opacity, 0.94), 0.92));
+    background-color: rgb(15 18 28 / var(--menu-opacity, 0.85));
     border: 1px solid rgba(255, 255, 255, 0.2);
     box-shadow: 0 24px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.15);
     z-index: 60;

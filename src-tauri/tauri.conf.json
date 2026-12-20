@@ -16,9 +16,9 @@
     ],
     "targets": "all"
   },
-  "productName": "Lofi Engine",
-  "mainBinaryName": "Lofi Engine",
-  "version": "1.0.1",
+  "productName": "888 Music",
+  "mainBinaryName": "888 Music",
+  "version": "1.5.4",
   "identifier": "com.lofi-engine.dev",
   "plugins": {},
   "app": {
@@ -26,7 +26,7 @@
     "windows": [
       {
         "fullscreen": false,
-        "title": "Lofi Engine",
+        "title": "888 Music",
         "width": 980,
         "height": 580,
         "minWidth": 930,

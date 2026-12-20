@@ -1,75 +1,111 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { Eye, X, Sparkles, Keyboard, Download } from "@lucide/svelte";
+  import { Eye, X, Sparkles, Keyboard, Download, Check } from "@lucide/svelte";
   import { pwaStore, openPWAPrompt } from "../../stores/pwaStore";
+  import { assetUrl, hasOpenModal, safeGetItem, safeRemoveItem, safeSetItem } from "../../utils/storage";
   import ShortCuts from "./ShortCuts.svelte";
   import SocialLinks from "./SocialLinks.svelte";
   import NewFeatures from "./NewFeatures.svelte";
 
   let visible = false;
   let activeTab: "features" | "shortcuts" = "features";
+  let showOnNextConfirmed = false;
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
 
   function toggleInfoBox() {
     visible = !visible;
   }
 
   function showNextTime() {
-    try {
-      localStorage.removeItem("shownBefore-info");
-    } catch {
-      // Ignore storage error
-    }
+    safeRemoveItem("shownBefore-info");
+    showOnNextConfirmed = true;
+    if (confirmTimer) clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => {
+      showOnNextConfirmed = false;
+    }, 2000);
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      toggleInfoBox();
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (visible) {
+      e.preventDefault();
+      e.stopPropagation();
+      visible = false;
+      return;
+    }
+    // Only open Info Box on ESC when no other modal or drawer is currently open
+    if (!hasOpenModal()) {
+      e.preventDefault();
+      visible = true;
+    }
+  }
+
+  function handleBackdropClick(e: MouseEvent) {
+    if (e.target === e.currentTarget) {
+      visible = false;
     }
   }
 
   onMount(() => {
-    try {
-      if (!localStorage.getItem("shownBefore-info")) {
-        toggleInfoBox();
-        localStorage.setItem("shownBefore-info", "true");
-        activeTab = "features";
-      }
-    } catch {
-      // Ignore storage error
+    if (!safeGetItem("shownBefore-info")) {
+      toggleInfoBox();
+      safeSetItem("shownBefore-info", "true");
+      activeTab = "features";
     }
-    document.addEventListener("keydown", handleKeyDown, false);
+    window.addEventListener("keydown", handleKeyDown, false);
   });
 
   onDestroy(() => {
-    if (typeof document !== "undefined") {
-      document.removeEventListener("keydown", handleKeyDown, false);
+    if (confirmTimer) clearTimeout(confirmTimer);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("keydown", handleKeyDown, false);
     }
   });
 </script>
 
 {#if visible}
-  <div class="info-overlay">
-    <div id="info-box">
+  <div
+    class="info-overlay"
+    on:click={handleBackdropClick}
+    role="presentation"
+  >
+    <div
+      id="info-box"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="info-app-title"
+    >
       <div id="top-section">
-        <button id="close-btn" type="button" title="關閉說明視窗" aria-label="關閉說明視窗" on:click={toggleInfoBox}>
-          <X color="white" size={17} />
+        <button
+          id="close-btn"
+          type="button"
+          title="關閉說明視窗 (ESC)"
+          aria-label="關閉說明視窗"
+          on:click={toggleInfoBox}
+        >
+          <X color="white" size={18} />
         </button>
         <button
           id="show-btn"
           type="button"
-          title="Show on start next time"
-          aria-label="Show on start next time"
+          class:confirmed={showOnNextConfirmed}
+          title={showOnNextConfirmed ? "已設定下次開啟時顯示" : "下次開啟時再次顯示"}
+          aria-label="下次開啟時再次顯示"
           on:click={showNextTime}
         >
-          <Eye color="white" size={17} />
+          {#if showOnNextConfirmed}
+            <Check color="#34d399" size={17} />
+          {:else}
+            <Eye color="white" size={17} />
+          {/if}
         </button>
         <div id="app-info">
-          <img id="app-logo" src="LofiEngine.png" alt="888 Music Logo" />
-          <div>
-            <h2 class="app-title">888 Music - DAVID888</h2>
-            <p id="version">Version 1.5.3</p>
+          <img id="app-logo" src={assetUrl("LofiEngine.png")} alt="888 Music Logo" />
+          <div class="app-meta">
+            <h2 id="info-app-title" class="app-title">888 Music - DAVID888</h2>
+            <p id="version">Version 1.5.4</p>
             <p id="tagline">
-              Create your own atmosphere, Lofi Engine sets the mood.
+              精選 24/7 Lo-Fi 串流電台與環境白噪音混音器，打造專注與放鬆空間。
             </p>
             <SocialLinks />
             {#if !$pwaStore.isStandalone}
@@ -88,28 +124,34 @@
           </div>
         </div>
       </div>
-      
+
       <!-- Tabs -->
-      <div class="tabs">
-        <button 
+      <div class="tabs" role="tablist" aria-label="說明分類">
+        <button
+          type="button"
+          role="tab"
           class="tab"
           class:active={activeTab === "features"}
-          on:click={() => activeTab = "features"}
+          aria-selected={activeTab === "features"}
+          on:click={() => (activeTab = "features")}
         >
           <Sparkles size={18} />
           功能中心
         </button>
-        <button 
+        <button
+          type="button"
+          role="tab"
           class="tab"
           class:active={activeTab === "shortcuts"}
-          on:click={() => activeTab = "shortcuts"}
+          aria-selected={activeTab === "shortcuts"}
+          on:click={() => (activeTab = "shortcuts")}
         >
           <Keyboard size={18} />
           快捷鍵
         </button>
       </div>
 
-      <div id="bottom-section">
+      <div id="bottom-section" role="tabpanel">
         {#if activeTab === "features"}
           <NewFeatures />
         {:else}
@@ -122,119 +164,139 @@
 
 <style>
   .info-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 99; /* on top of everything and under topbar(100 z-index) */
-    background-color: rgba(0, 0, 0, 0.2);
-    backdrop-filter: blur(10px);
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background-color: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     display: flex;
     justify-content: center;
     align-items: center;
+    padding: 16px;
+    box-sizing: border-box;
   }
   #info-box {
-    padding: 0px 15px;
+    padding: 12px 18px 0;
     color: white;
-    background-color: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(10px);
+    background-color: rgba(14, 18, 28, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
     border-radius: 20px;
-    width: 55vw;
-    height: 75vh;
+    width: min(760px, 100%);
+    max-height: min(82vh, 82dvh);
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
   }
   #top-section {
     display: flex;
     justify-content: space-between;
-    margin-top: 5px;
     position: relative;
+    padding-right: 76px;
   }
-  #close-btn {
-    position: absolute;
-    top: 10px;
-    right: 0;
-    outline: none;
-  }
+  #close-btn,
   #show-btn {
     position: absolute;
-    top: 10px;
-    right: 35px;
-    outline: none;
+    top: 4px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: background-color 0.2s ease, transform 0.15s ease;
+  }
+  #close-btn {
+    right: 0;
+  }
+  #show-btn {
+    right: 40px;
+  }
+  #close-btn:hover,
+  #show-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
   }
   button:active {
-    transform: scale(0.9);
+    transform: scale(0.95);
   }
   #app-info {
     display: flex;
-    padding: 10px;
-    gap: 20px;
+    padding: 8px 6px;
+    gap: 18px;
+    align-items: center;
+  }
+  .app-meta {
+    min-width: 0;
   }
   #app-info .app-title {
-    margin: 10px 0px 5px 0px;
-    font-size: 24px;
+    margin: 0 0 2px 0;
+    font-size: 22px;
     font-weight: 700;
   }
   #app-info #version {
     font-size: 13px;
-    margin: -2px 10px;
-    color: lightgray;
+    font-family: var(--font-mono);
+    margin: 0 0 6px 0;
+    color: #cbd5e1;
   }
   #app-info #tagline {
-    font-size: 15px;
-    margin: 5px 10px;
-    font-family: "Courier New", Courier, monospace;
+    font-size: 14px;
+    margin: 0 0 8px 0;
+    color: #e2e8f0;
+    line-height: 1.5;
   }
   .pwa-install-app-btn {
-    margin: 10px 10px 4px 10px;
-    background: linear-gradient(135deg, #ff7a00, #ea580c);
-    border: none;
+    margin-top: 8px;
+    background: linear-gradient(135deg, #c2410c, #9a3412);
+    border: 1px solid rgba(251, 146, 60, 0.45);
     color: #ffffff;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
-    padding: 6px 14px;
+    padding: 7px 14px;
     border-radius: 8px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
-    transition: all 0.2s ease;
+    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.35);
+    transition: filter 0.2s ease, transform 0.2s ease;
   }
   .pwa-install-app-btn:hover {
-    filter: brightness(1.1);
+    filter: brightness(1.12);
     transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(234, 88, 12, 0.45);
   }
   #bottom-section {
     margin-top: 10px;
-    overflow: hidden;
-    overflow-y: scroll;
-    height: 45vh;
-    padding-bottom: 50px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 32px;
   }
   img {
     aspect-ratio: 1/1;
-    width: 130px;
-    height: 130px;
-    min-width: 130px;
-    min-height: 130px;
+    width: 112px;
+    height: 112px;
+    min-width: 112px;
+    min-height: 112px;
     border-radius: 20px;
   }
 
   .tabs {
     display: flex;
     gap: 10px;
-    padding: 0 10px;
-    margin-top: 15px;
-    border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+    padding: 0 6px;
+    margin-top: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   }
 
   .tab {
     flex: 1;
     padding: 10px 15px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(255, 255, 255, 0.72);
     border: none;
     border-bottom: 3px solid transparent;
     cursor: pointer;
@@ -244,23 +306,50 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    transition: all 0.3s;
-    margin-bottom: -2px;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+    margin-bottom: -1px;
   }
 
   .tab:hover {
-    color: rgba(255, 255, 255, 0.9);
+    color: #ffffff;
     background: rgba(255, 255, 255, 0.05);
   }
 
   .tab.active {
-    color: white;
-    border-bottom-color: #667eea;
+    color: #ffffff;
+    border-bottom-color: #a855f7;
   }
 
   @media only screen and (max-width: 600px) {
     .info-overlay {
-      display: none;
+      padding: 12px;
+      align-items: flex-end;
+    }
+
+    #info-box {
+      padding: 14px 14px 0;
+      border-radius: 20px;
+      max-height: 86dvh;
+    }
+
+    #app-info {
+      gap: 12px;
+    }
+
+    img {
+      width: 68px;
+      height: 68px;
+      min-width: 68px;
+      min-height: 68px;
+      border-radius: 14px;
+    }
+
+    #app-info .app-title {
+      font-size: 18px;
+    }
+
+    #app-info #tagline {
+      font-size: 12.5px;
     }
   }
 </style>

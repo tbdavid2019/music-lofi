@@ -1,4 +1,5 @@
 import { writable, get } from "svelte/store";
+import { safeGetItem, safeSetItem } from "../utils/storage";
 
 export interface PWAState {
   canInstall: boolean;
@@ -45,13 +46,19 @@ export function initPWA(): () => void {
   }));
 
   if (isStandalone) {
-    console.log("[PWA] App is running in standalone mode.");
     return () => {};
   }
 
-  // Check if dismissed previously
-  const dismissedUntil = localStorage.getItem(DISMISS_KEY);
-  const isDismissed = dismissedUntil && Number(dismissedUntil) > Date.now();
+  const dismissedUntil = safeGetItem(DISMISS_KEY);
+  const isDismissed = dismissedUntil !== null && Number(dismissedUntil) > Date.now();
+  let promptTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearPromptTimer = () => {
+    if (promptTimer) {
+      clearTimeout(promptTimer);
+      promptTimer = null;
+    }
+  };
 
   // Handler for beforeinstallprompt
   const handleBeforeInstallPrompt = (e: Event) => {
@@ -66,7 +73,8 @@ export function initPWA(): () => void {
 
     // If not dismissed recently, show the prompt actively after 2 seconds
     if (!isDismissed) {
-      setTimeout(() => {
+      clearPromptTimer();
+      promptTimer = setTimeout(() => {
         const current = get(pwaStore);
         if (!current.isStandalone) {
           pwaStore.update((s) => ({ ...s, showPrompt: true }));
@@ -77,6 +85,7 @@ export function initPWA(): () => void {
 
   // Handler for appinstalled
   const handleAppInstalled = () => {
+    clearPromptTimer();
     deferredPrompt = null;
     pwaStore.update((s) => ({
       ...s,
@@ -89,7 +98,7 @@ export function initPWA(): () => void {
 
     window.dispatchEvent(
       new CustomEvent("lofi:showToast", {
-        detail: "🎉 888 Music 已成功安裝！歡迎隨時從桌面捷徑開啟聆聽。",
+        detail: "888 Music 已成功安裝，歡迎隨時從桌面捷徑開啟聆聽。",
       })
     );
   };
@@ -99,7 +108,7 @@ export function initPWA(): () => void {
 
   // If on iOS and not dismissed, show gentle prompt after delay
   if (isIOS && !isStandalone && !isDismissed) {
-    setTimeout(() => {
+    promptTimer = setTimeout(() => {
       const current = get(pwaStore);
       if (!current.isStandalone) {
         pwaStore.update((s) => ({ ...s, showPrompt: true }));
@@ -108,6 +117,7 @@ export function initPWA(): () => void {
   }
 
   return () => {
+    clearPromptTimer();
     window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
     window.removeEventListener("appinstalled", handleAppInstalled);
   };
@@ -125,7 +135,6 @@ export async function installPWA(): Promise<"accepted" | "dismissed" | "ios" | "
   }
 
   if (!deferredPrompt) {
-    // If browser doesn't have deferred prompt but user clicked install, show guide
     pwaStore.update((s) => ({ ...s, showPrompt: true }));
     return "unavailable";
   }
@@ -144,7 +153,7 @@ export async function installPWA(): Promise<"accepted" | "dismissed" | "ios" | "
     if (outcome === "accepted") {
       window.dispatchEvent(
         new CustomEvent("lofi:showToast", {
-          detail: "⚡ 正在安裝 888 Music App，稍後即可在桌面開啟！",
+          detail: "正在安裝 888 Music App，稍後即可在桌面開啟。",
         })
       );
       return "accepted";
@@ -162,7 +171,7 @@ export async function installPWA(): Promise<"accepted" | "dismissed" | "ios" | "
  */
 export function dismissPWAPrompt(days = 3): void {
   const snoozeUntil = Date.now() + days * 24 * 60 * 60 * 1000;
-  localStorage.setItem(DISMISS_KEY, String(snoozeUntil));
+  safeSetItem(DISMISS_KEY, String(snoozeUntil));
 
   pwaStore.update((s) => ({
     ...s,

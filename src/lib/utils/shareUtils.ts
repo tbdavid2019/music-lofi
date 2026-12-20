@@ -116,8 +116,6 @@ export function parseShareUrl(): ShareState | null {
     // Station
     if (stParam && STATIONS.some((s) => s.id === stParam)) {
       state.stationId = stParam;
-    } else if (stParam === "nightwave") {
-      state.stationId = "groovesalad"; // alias compatibility
     }
 
     // Wallpaper

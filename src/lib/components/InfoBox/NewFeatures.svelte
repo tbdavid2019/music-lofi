@@ -26,7 +26,7 @@
       </div>
       <div class="card-content">
         <h3>精選電台</h3>
-        <p>6 大 24/7 高音質線上頻道</p>
+        <p>{STATIONS.length} 大 24/7 高音質線上頻道</p>
       </div>
       <div class="card-arrow">
         {#if activeSection === "stations"}
@@ -113,7 +113,7 @@
         <span>右上角獨立控制塢</span>
       </div>
       <h4>專注定時器全新升級</h4>
-      <p>專注定時器現已獨立設置於畫面右上角控制列，常駐顯示即時倒數標籤（如 ⏱️ 24:18），隨時掌握專注進度：</p>
+      <p>專注定時器現已獨立設置於畫面右上角控制列，啟動後按鈕顯示狀態圓點，滑鼠懸停即可檢視即時倒數（如 24:18）：</p>
       <ul class="timer-guide-list">
         <li><strong>☕ 番茄工作法</strong>：經典 25/5 分鐘專注與休息輪換，自動輪次記錄。</li>
         <li><strong>🌙 睡眠定時器</strong>：時間到達自動平滑淡出音樂，助你好眠。</li>
@@ -148,7 +148,7 @@
   }
 
   :global(.header-sparkle) {
-    color: #a855f7;
+    color: #d8b4fe;
   }
 
   h2 {
@@ -199,7 +199,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #a855f7;
+    color: #d8b4fe;
   }
 
   .card-content {
@@ -279,7 +279,7 @@
 
   .sq-status {
     font-size: 11px;
-    color: #a855f7;
+    color: #d8b4fe;
     font-weight: 500;
   }
 

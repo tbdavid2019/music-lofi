@@ -7,18 +7,18 @@
 }
 
 :root {
-  font-family: 'JetBrains Mono', 'Gen Jyuu Gothic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-sans: 'Gen Jyuu Gothic', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
-  font-size: 17px;
-  line-height: 1.6;
+  --font-sans: 'Gen Jyuu Gothic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
   font-weight: 400;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
-  --menu-opacity: 0.7;
+  --menu-opacity: 0.85;
   overflow: hidden;
 }
 
@@ -26,10 +26,10 @@
 body {
   margin: 0;
   padding: 0;
-  border-radius: 10px;
-  background-color: transparent;
+  background-color: #000000;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   user-select: none;
   transition: cursor 0.3s ease;
@@ -43,7 +43,24 @@ button {
   background: transparent;
   border: 0;
   cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+button:focus:not(:focus-visible) {
   outline: none;
+}
+
+kbd {
+  font-family: var(--font-mono);
 }
 
 img {
@@ -109,25 +126,50 @@ body *::-webkit-scrollbar-thumb:hover {
   /* roundness of the scroll thumb */
 }
 
-#blurred {
-  color: white;
-  backdrop-filter: blur(10px);
-  background-color: rgba(0, 0, 0, 40%);
-}
-
 @media screen and (max-width: 600px) {
 
-  /* Disable blue tap highlight */
+  /* Disable blue tap highlight while keeping keyboard focus rings */
   button,
   a,
   input,
   textarea,
   select,
   [role="button"] {
-    outline: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-container,
+  .bg-image,
+  .content-left,
+  .controls,
+  .station-icon-badge,
+  .carousel__item {
+    transition-duration: 0.15s !important;
+  }
+
+  .bg-image {
+    transform: none !important;
+  }
+
+  .rain {
+    animation: none !important;
+    opacity: 0.35;
+  }
+
+  .lightning-flash-overlay {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .equalizer.active .bar,
+  .mini-equalizer .m-bar,
+  .ambient-clock-widget.ambient-mode,
+  .ambient-clock-widget .colon {
+    animation: none !important;
   }
 }

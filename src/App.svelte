@@ -11,17 +11,20 @@
   import { initPWA } from "./lib/stores/pwaStore";
   import { bgUrl } from "./lib/stores/bgStore";
   import { initBackgroundController } from "./lib/stores/backgroundController";
-  import { radioStore, setMainVolume } from "./lib/stores/radioStore";
+  import { radioStore, STATIONS, setMainVolume } from "./lib/stores/radioStore";
   import { isRainingStore, isLightningFlashingStore } from "./lib/stores/ambientVisualStore";
   import { isIdleStore, initIdleDetector } from "./lib/stores/idleStore";
   import { parseShareUrl } from "./lib/utils/shareUtils";
+  import { assetUrl, safeSetItem } from "./lib/utils/storage";
   import { Sparkles, X } from "@lucide/svelte";
   import { onMount, onDestroy, tick } from "svelte";
+
+  const FALLBACK_BG = assetUrl("assets/background/bg2.jpg");
 
   let isLoaded = false;
   let imgElement: HTMLImageElement | null = null;
   let shareGreeting: string | null = null;
-  let toastTimeout: any = null;
+  let toastTimeout: ReturnType<typeof setTimeout> | null = null;
   let cleanupIdle: (() => void) | null = null;
   let cleanupPWA: (() => void) | null = null;
 
@@ -46,9 +49,9 @@
   };
 
   const onImageError = () => {
-    console.warn("[App] Background image failed to load, falling back to /assets/background/bg2.jpg");
-    if ($bgUrl !== "/assets/background/bg2.jpg") {
-      bgUrl.set("/assets/background/bg2.jpg");
+    console.warn(`[App] Background image failed to load, falling back to ${FALLBACK_BG}`);
+    if ($bgUrl !== FALLBACK_BG) {
+      bgUrl.set(FALLBACK_BG);
     } else {
       isLoaded = true;
     }
@@ -69,37 +72,35 @@
     checkImageComplete();
     cleanupIdle = initIdleDetector();
     cleanupPWA = initPWA();
-    const cleanupBackground = initBackgroundController();
 
-    // Check and apply deep link share state
+    // Apply deep-link share state before initializing backgroundController to avoid double fetches
     const shared = parseShareUrl();
     if (shared) {
       if (shared.stationId) {
         radioStore.update((s) => ({ ...s, currentStationId: shared.stationId }));
-        localStorage.setItem("LofiEngine_Station", shared.stationId);
+        safeSetItem("LofiEngine_Station", shared.stationId);
       }
 
       if (shared.bg !== undefined) {
         if (typeof shared.bg === "number") {
-          localStorage.setItem("bg-id", shared.bg.toString());
-          localStorage.setItem("activeBg", shared.bg.toString());
-          localStorage.setItem("use-bing-api", "false");
-          localStorage.setItem("use-beauty-api", "false");
-          window.dispatchEvent(new CustomEvent("changeBg", { detail: shared.bg }));
+          safeSetItem("bg-id", shared.bg.toString());
+          safeSetItem("activeBg", shared.bg.toString());
+          safeSetItem("use-bing-api", "false");
+          safeSetItem("use-beauty-api", "false");
         } else if (shared.bg === "bing") {
-          localStorage.setItem("use-bing-api", "true");
-          localStorage.setItem("use-beauty-api", "false");
-          window.dispatchEvent(new CustomEvent("refreshBingBg"));
+          safeSetItem("use-bing-api", "true");
+          safeSetItem("use-beauty-api", "false");
+          safeSetItem("bg-mode", "random");
         } else if (shared.bg === "beauty") {
-          localStorage.setItem("use-beauty-api", "true");
-          localStorage.setItem("use-bing-api", "false");
-          window.dispatchEvent(new CustomEvent("refreshBeautyBg"));
+          safeSetItem("use-beauty-api", "true");
+          safeSetItem("use-bing-api", "false");
+          safeSetItem("bg-mode", "random");
         }
       }
 
       if (shared.volumes) {
         try {
-          localStorage.setItem("Volumes", JSON.stringify(shared.volumes));
+          safeSetItem("Volumes", JSON.stringify(shared.volumes));
           window.dispatchEvent(new CustomEvent("volumesUpdated", { detail: shared.volumes }));
           if (typeof shared.volumes.main_track === "number") {
             setMainVolume(shared.volumes.main_track);
@@ -109,11 +110,24 @@
         }
       }
 
-      triggerToast("✨ 已為您套用專屬分享空間！點擊下方播放鍵立即沉浸。", 9000);
+      triggerToast("已套用專屬分享空間，點擊下方播放鍵立即聆聽。", 9000);
     }
 
-    const onShowToast = (e: any) => {
-      if (e.detail) triggerToast(e.detail, 4000);
+    const cleanupBackground = initBackgroundController();
+
+    if (shared?.stationId) {
+      const station = STATIONS.find((s) => s.id === shared.stationId);
+      if (station && shared.bg === undefined) {
+        window.dispatchEvent(new CustomEvent("stationChange", { detail: station }));
+      }
+    }
+    if (typeof shared?.bg === "number") {
+      window.dispatchEvent(new CustomEvent("changeBg", { detail: shared.bg }));
+    }
+
+    const onShowToast = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail) triggerToast(detail, 4000);
     };
     window.addEventListener("lofi:showToast", onShowToast);
 
@@ -139,7 +153,8 @@
       <img
         bind:this={imgElement}
         src={$bgUrl}
-        alt="background"
+        alt=""
+        aria-hidden="true"
         on:load={onImageLoad}
         on:error={onImageError}
         class="bg-image"
@@ -183,23 +198,25 @@
       <ClockWidget />
       <Controls />
     </div>
-
-    <Info />
   </section>
+
   <PlayButton />
   <PWAInstallPrompt />
+  <Info />
 </main>
 
 <style>
   .container {
     max-width: 100vw;
     max-height: 100vh;
+    max-height: 100dvh;
     height: 100vh;
+    height: 100dvh;
     position: relative;
     overflow: hidden;
     background-color: black;
   }
-  
+
   .bg-container {
     position: absolute;
     top: 0;
@@ -231,17 +248,18 @@
 
   .content {
     padding: 24px;
-    padding-top: 30px;
+    padding-top: max(30px, env(safe-area-inset-top));
     height: 100vh;
-    z-index: 20;
+    height: 100dvh;
     display: flex;
     flex-direction: row;
     justify-content: space-between;
     align-items: flex-start;
     position: relative;
     pointer-events: none;
+    box-sizing: border-box;
   }
-  
+
   :global(.content > *) {
     pointer-events: auto;
   }
@@ -249,6 +267,8 @@
   .content-left {
     display: flex;
     flex-direction: column;
+    position: relative;
+    z-index: 30;
     pointer-events: auto;
     transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -258,7 +278,8 @@
     align-items: flex-start;
     justify-content: flex-end;
     gap: 10px;
-    z-index: 50;
+    position: relative;
+    z-index: 60;
     pointer-events: auto;
   }
 
@@ -278,30 +299,25 @@
     transition: opacity 0.4s ease, transform 0.4s ease;
   }
 
+  /* Single soft ambient flash to reduce photosensitive risk */
   .lightning-flash-overlay {
     position: fixed;
     top: 0;
     left: 0;
     width: 100vw;
     height: 100vh;
-    background-color: rgba(255, 255, 255, 0.32);
+    background-color: rgba(255, 255, 255, 0.16);
     pointer-events: none;
     z-index: 15;
-    animation: lightning-pulse 0.35s ease-out;
+    animation: lightning-pulse 0.65s ease-out;
   }
 
   @keyframes lightning-pulse {
     0% {
       opacity: 0;
     }
-    15% {
-      opacity: 0.95;
-    }
-    30% {
-      opacity: 0.1;
-    }
-    45% {
-      opacity: 0.85;
+    18% {
+      opacity: 0.7;
     }
     100% {
       opacity: 0;
@@ -311,20 +327,20 @@
   /* Share Welcome Banner */
   .share-welcome-banner {
     position: fixed;
-    top: 64px;
+    top: max(64px, calc(env(safe-area-inset-top) + 56px));
     left: 50%;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 18px;
+    padding: 8px 14px 8px 18px;
     background: rgba(14, 18, 28, 0.92);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid rgba(168, 85, 247, 0.45);
     border-radius: 9999px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 0 18px rgba(168, 85, 247, 0.25);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
     color: #f1f5f9;
     font-size: 0.86rem;
     font-weight: 500;
@@ -346,22 +362,22 @@
   }
 
   .btn-dismiss-welcome {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
     border: none;
     border-radius: 50%;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #cbd5e1;
+    color: #e2e8f0;
     cursor: pointer;
     flex-shrink: 0;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   .btn-dismiss-welcome:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.22);
     color: #ffffff;
   }
 
@@ -379,21 +395,26 @@
   @media (max-width: 640px) {
     .content {
       padding: 14px;
-      padding-top: 14px;
+      padding-top: max(14px, env(safe-area-inset-top));
     }
 
     .top-dock-cluster {
       position: absolute;
-      top: 14px;
+      top: max(14px, env(safe-area-inset-top));
       right: 14px;
       gap: 6px;
     }
 
     .share-welcome-banner {
-      top: 56px;
+      top: max(62px, calc(env(safe-area-inset-top) + 52px));
       font-size: 0.78rem;
-      padding: 8px 14px;
+      padding: 8px 12px;
       border-radius: 14px;
+    }
+
+    .btn-dismiss-welcome {
+      width: 34px;
+      height: 34px;
     }
   }
 </style>

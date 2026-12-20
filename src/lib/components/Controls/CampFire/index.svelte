@@ -1,57 +1,52 @@
 <script lang="ts">
   import { Flame } from "@lucide/svelte";
   import { onDestroy, onMount } from "svelte";
+  import { assetUrl, hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   export let volume: number;
 
   let fire: HTMLAudioElement | null = null;
   let isFire = false;
 
+  function clampVol(v: number): number {
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+  }
+
   function getFireAudio() {
     if (!fire && typeof window !== "undefined") {
-      fire = new Audio("assets/engine/effects/fire.mp3");
+      fire = new Audio(assetUrl("assets/engine/effects/fire.mp3"));
       fire.loop = true;
     }
     return fire;
   }
 
   $: if (fire) {
-    fire.volume = volume;
+    fire.volume = clampVol(volume);
   }
 
   function toggleFire() {
     const a = getFireAudio();
     if (isFire) {
       a?.pause();
-    } else {
-      if (a) {
-        a.volume = volume;
-        a.play().catch((e) => console.warn("Fire audio play error:", e));
-      }
+      isFire = false;
+      return;
     }
-    isFire = !isFire;
+    if (!a) return;
+    a.volume = clampVol(volume);
+    isFire = true;
+    a.play().catch((e) => {
+      console.warn("Fire audio play error:", e);
+      isFire = false;
+      window.dispatchEvent(
+        new CustomEvent("lofi:showToast", { detail: "營火音效暫時無法播放，請再試一次。" })
+      );
+    });
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        target.closest("input, textarea, [contenteditable='true']"))
-    ) {
-      return;
-    }
-    if (
-      e.key === "w" ||
-      e.key === "W" ||
-      e.key === "f" ||
-      e.key === "F" ||
-      e.key === "c" ||
-      e.key === "C"
-    ) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target) || hasOpenModal()) return;
+    if (e.key === "w" || e.key === "W" || e.key === "f" || e.key === "F") {
       toggleFire();
     }
   }
@@ -76,8 +71,9 @@
   class="effect-btn"
   class:active={isFire}
   on:click={toggleFire}
-  title="營火聲 (W / F / C)"
-  aria-label="Campfire"
+  title="營火聲 (W / F)"
+  aria-label="營火聲"
+  aria-pressed={isFire}
 >
   <Flame size={20} color={isFire ? "black" : "white"} />
 </button>
@@ -95,7 +91,7 @@
     background-color: transparent;
     border: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease;
   }
 
   .effect-btn:hover {
@@ -104,5 +100,10 @@
 
   .effect-btn.active {
     background-color: white;
+  }
+
+  .effect-btn:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
   }
 </style>

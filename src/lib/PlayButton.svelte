@@ -13,7 +13,6 @@
     Headphones,
     Disc,
     EighthNotes,
-    Music,
     Moon,
     Sparkles,
     Cpu,
@@ -30,11 +29,12 @@
   } from "./stores/radioStore";
   import StationDrawer from "./components/StationSelector/StationDrawer.svelte";
   import { copyShareLink } from "./utils/shareUtils";
+  import { hasOpenModal, isEditableTarget } from "./utils/storage";
   import { onMount, onDestroy } from "svelte";
 
   let isDrawerOpen = false;
   let copyFeedback = false;
-  let copyTimeout: any = null;
+  let copyTimeout: ReturnType<typeof setTimeout> | null = null;
 
   function toggleDrawer() {
     isDrawerOpen = !isDrawerOpen;
@@ -56,32 +56,29 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) {
       return;
     }
     const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable)
-    ) {
+    if (isEditableTarget(target)) {
       return;
     }
 
     if (e.code === "Space") {
-      if (target?.closest("button, a, [role='button'], select")) {
+      if (hasOpenModal() || target?.closest("button, a, [role='button'], select")) {
         return;
       }
       e.preventDefault();
       togglePlay();
+    } else if (hasOpenModal()) {
+      return;
     } else if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       nextStation();
     } else if (e.key === "p" || e.key === "P") {
       e.preventDefault();
       prevStation();
-    } else if (e.key === "c" || e.key === "C" || e.key === "s" || e.key === "S") {
+    } else if (e.key === "c" || e.key === "C") {
       e.preventDefault();
       isDrawerOpen = !isDrawerOpen;
     } else if (e.key === "u" || e.key === "U") {
@@ -95,6 +92,7 @@
   });
 
   onDestroy(() => {
+    if (copyTimeout) clearTimeout(copyTimeout);
     if (typeof window !== "undefined") {
       window.removeEventListener("keydown", handleKeydown);
     }
@@ -111,7 +109,7 @@
     type="button"
     class="station-info-btn"
     on:click={toggleDrawer}
-    title="點擊展開 12 個電台頻道選單"
+    title={`點擊展開 ${STATIONS.length} 個電台頻道選單`}
     aria-label={`當前電台：${$currentStation.label}。點擊切換頻道`}
     aria-expanded={isDrawerOpen}
   >
@@ -209,7 +207,7 @@
         class="btn-nav"
         on:click={prevStation}
         title="上一頻道 (P)"
-        aria-label="Previous station"
+        aria-label="上一頻道"
       >
         <SkipBack size={19} />
       </button>
@@ -220,7 +218,7 @@
         class:playing={$radioStore.isPlaying}
         on:click={togglePlay}
         title={$radioStore.isPlaying ? "暫停 (空白鍵)" : "播放 (空白鍵)"}
-        aria-label={$radioStore.isPlaying ? "Pause" : "Play"}
+        aria-label={$radioStore.isPlaying ? "暫停" : "播放"}
       >
         {#if $radioStore.isBuffering}
           <span class="spin">
@@ -238,7 +236,7 @@
         class="btn-nav"
         on:click={nextStation}
         title="下一頻道 (N)"
-        aria-label="Next station"
+        aria-label="下一頻道"
       >
         <SkipForward size={19} />
       </button>
@@ -247,7 +245,7 @@
 
   <!-- Error feedback message -->
   {#if $radioStore.error}
-    <div class="error-notice">
+    <div class="error-notice" role="alert">
       <AlertCircle size={15} />
       <span>{$radioStore.error}</span>
     </div>
@@ -383,36 +381,38 @@
 
   .bar {
     width: 3px;
-    height: 4px;
+    height: 18px;
     background: rgba(255, 255, 255, 0.25);
     border-radius: 2px;
-    transition: height 0.2s ease, background-color 0.2s ease;
+    transform-origin: bottom center;
+    transform: scaleY(0.22);
+    transition: transform 0.2s ease, background-color 0.2s ease;
   }
 
   .equalizer.active .bar {
     background: #c084fc;
-    animation: bounce 1.1s ease-in-out infinite alternate;
+    animation: eqScale 1.1s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
   }
 
   .equalizer.buffering .bar {
     background: #f59e0b;
-    animation: pulse 0.8s ease-in-out infinite alternate;
+    animation: eqBuffering 0.8s ease-in-out infinite alternate;
   }
 
-  .bar-1 { animation-delay: 0.1s !important; }
-  .bar-2 { animation-delay: 0.35s !important; }
-  .bar-3 { animation-delay: 0.2s !important; }
-  .bar-4 { animation-delay: 0.45s !important; }
+  .equalizer .bar-1 { animation-delay: 0.1s; }
+  .equalizer .bar-2 { animation-delay: 0.35s; }
+  .equalizer .bar-3 { animation-delay: 0.2s; }
+  .equalizer .bar-4 { animation-delay: 0.45s; }
 
-  @keyframes bounce {
-    0% { height: 4px; }
-    50% { height: 18px; }
-    100% { height: 9px; }
+  @keyframes eqScale {
+    0% { transform: scaleY(0.22); }
+    50% { transform: scaleY(1); }
+    100% { transform: scaleY(0.5); }
   }
 
-  @keyframes pulse {
-    0% { height: 4px; opacity: 0.4; }
-    100% { height: 14px; opacity: 1; }
+  @keyframes eqBuffering {
+    0% { transform: scaleY(0.22); opacity: 0.4; }
+    100% { transform: scaleY(0.78); opacity: 1; }
   }
 
   .chevron-indicator {
@@ -541,7 +541,7 @@
     justify-content: center;
     cursor: pointer;
     box-shadow: 0 4px 18px rgba(255, 255, 255, 0.25);
-    transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background 0.2s ease;
   }
 
   .btn-play-pause:hover {
@@ -550,9 +550,17 @@
   }
 
   .btn-play-pause.playing {
-    background: linear-gradient(135deg, #a855f7, #6366f1);
+    background: linear-gradient(135deg, #7e22ce, #4f46e5);
     color: #ffffff;
-    box-shadow: 0 4px 20px rgba(168, 85, 247, 0.45);
+    box-shadow: 0 4px 20px rgba(126, 34, 206, 0.45);
+  }
+
+  .btn-drawer-toggle:focus-visible,
+  .btn-quick-share:focus-visible,
+  .btn-nav:focus-visible,
+  .btn-play-pause:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
   }
 
   .spin {
@@ -613,7 +621,7 @@
   /* RWD for Mobile */
   @media (max-width: 640px) {
     .radio-player-container {
-      bottom: 16px;
+      bottom: max(16px, env(safe-area-inset-bottom));
       padding: 8px 12px;
       gap: 8px;
     }
@@ -635,8 +643,8 @@
     }
 
     .btn-nav {
-      width: 32px;
-      height: 32px;
+      width: 36px;
+      height: 36px;
     }
 
     .btn-play-pause {
@@ -644,9 +652,14 @@
       height: 44px;
     }
 
-    .quick-share-toast {
-      right: 50%;
-      transform: translateX(50%);
+    .quick-share-toast,
+    .error-notice {
+      right: auto;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 32px);
+      white-space: normal;
+      text-align: center;
     }
   }
 </style>

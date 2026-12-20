@@ -27,6 +27,27 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 3500): Promise<any>
   }
 }
 
+function isSafeHttpsUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 // Keep slow connections distinct from broken images when restoring a fixed wallpaper.
 export function probeImage(url: string, timeoutMs = 5000): Promise<"loaded" | "error" | "timeout"> {
   return new Promise((resolve) => {
@@ -36,9 +57,15 @@ export function probeImage(url: string, timeoutMs = 5000): Promise<"loaded" | "e
     }
     const img = new Image();
     let settled = false;
+    const cleanup = () => {
+      img.onload = null;
+      img.onerror = null;
+    };
     const timer = setTimeout(() => {
       if (!settled) {
         settled = true;
+        cleanup();
+        img.src = "";
         resolve("timeout");
       }
     }, timeoutMs);
@@ -47,6 +74,7 @@ export function probeImage(url: string, timeoutMs = 5000): Promise<"loaded" | "e
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        cleanup();
         resolve("loaded");
       }
     };
@@ -54,6 +82,7 @@ export function probeImage(url: string, timeoutMs = 5000): Promise<"loaded" | "e
       if (!settled) {
         settled = true;
         clearTimeout(timer);
+        cleanup();
         resolve("error");
       }
     };
@@ -137,7 +166,7 @@ export async function fetchBingWallpaper(random: boolean, currentUrl: string): P
   try {
     const biturl = `https://bing.biturl.top/?resolution=1920&format=json&index=${random ? "random" : "0"}&mkt=zh-CN`;
     const bData = await fetchJsonWithTimeout(biturl, 3500);
-    if (bData && bData.url && (!random || bData.url !== currentUrl)) {
+    if (bData && isSafeHttpsUrl(bData.url) && (!random || bData.url !== currentUrl)) {
       if (await preloadImage(bData.url)) {
         return { url: bData.url, title: bData.copyright || "Bing 官方風光" };
       }
@@ -159,7 +188,7 @@ export async function fetchBingWallpaper(random: boolean, currentUrl: string): P
       }
       const picked = !random ? candidates[0] : candidates[Math.floor(Math.random() * candidates.length)];
       const imgUrl = picked?.imageUrl || picked?.fullUrl;
-      if (imgUrl && (!random || imgUrl !== currentUrl) && (await preloadImage(imgUrl))) {
+      if (isSafeHttpsUrl(imgUrl) && (!random || imgUrl !== currentUrl) && (await preloadImage(imgUrl))) {
         return { url: imgUrl, title: picked.title || picked.copyright || "Bing 官方風光" };
       }
     }
@@ -205,7 +234,7 @@ export async function fetchBeautyWallpaper(currentUrl: string): Promise<Wallpape
         if (normalized.startsWith("http://")) {
           normalized = "https://" + normalized.slice(7);
         }
-        if (normalized !== currentUrl && (await preloadImage(normalized))) {
+        if (isSafeHttpsUrl(normalized) && normalized !== currentUrl && (await preloadImage(normalized))) {
           return { url: normalized, title: "高解析真人藝術寫真" };
         }
       }
@@ -218,7 +247,7 @@ export async function fetchBeautyWallpaper(currentUrl: string): Promise<Wallpape
   let candidates = BEAUTY_VERIFIED_POOL.filter((u) => u !== currentUrl);
   if (candidates.length === 0) candidates = BEAUTY_VERIFIED_POOL;
 
-  const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+  const shuffled = shuffle(candidates);
   for (const cand of shuffled) {
     if (await preloadImage(cand)) {
       return { url: cand, title: "高解析真人藝術寫真" };

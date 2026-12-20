@@ -1,49 +1,51 @@
 <script lang="ts">
   import { Trees } from "@lucide/svelte";
   import { onDestroy, onMount } from "svelte";
+  import { assetUrl, hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   export let volume: number;
 
   let jungle: HTMLAudioElement | null = null;
   let isActive = false;
 
+  function clampVol(v: number): number {
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+  }
+
   function getJungleAudio() {
     if (!jungle && typeof window !== "undefined") {
-      jungle = new Audio("assets/engine/effects/jungle.mp3");
+      jungle = new Audio(assetUrl("assets/engine/effects/jungle.mp3"));
       jungle.loop = true;
     }
     return jungle;
   }
 
   $: if (jungle) {
-    jungle.volume = volume;
+    jungle.volume = clampVol(volume);
   }
 
   function toggleSound() {
     const a = getJungleAudio();
     if (isActive) {
       a?.pause();
-    } else {
-      if (a) {
-        a.volume = volume;
-        a.play().catch((e) => console.warn("Jungle audio play error:", e));
-      }
+      isActive = false;
+      return;
     }
-    isActive = !isActive;
+    if (!a) return;
+    a.volume = clampVol(volume);
+    isActive = true;
+    a.play().catch((e) => {
+      console.warn("Jungle audio play error:", e);
+      isActive = false;
+      window.dispatchEvent(
+        new CustomEvent("lofi:showToast", { detail: "叢林鳥鳴暫時無法播放，請再試一次。" })
+      );
+    });
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        target.closest("input, textarea, [contenteditable='true']"))
-    ) {
-      return;
-    }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target) || hasOpenModal()) return;
     if (
       e.key === "e" ||
       e.key === "E" ||
@@ -77,7 +79,8 @@
   class:active={isActive}
   on:click={toggleSound}
   title="叢林鳥鳴 (J / E / D)"
-  aria-label="Jungle"
+  aria-label="叢林鳥鳴"
+  aria-pressed={isActive}
 >
   <Trees size={20} color={isActive ? "black" : "white"} />
 </button>
@@ -95,7 +98,7 @@
     background-color: transparent;
     border: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease;
   }
 
   .effect-btn:hover {
@@ -104,5 +107,10 @@
 
   .effect-btn.active {
     background-color: white;
+  }
+
+  .effect-btn:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
   }
 </style>

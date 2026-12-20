@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import MacControls from "./MacControls.svelte";
   import GenericControls from "./GenericControls.svelte";
+  import { assetUrl } from "../../utils/storage";
 
   let appWindow = {
     close: async () => {},
@@ -51,7 +52,7 @@
       <MacControls {noSideEffect} {appWindow} />
     {/if}
     <div class="drag" data-tauri-drag-region>
-      <img src="assets/dots.svg" alt="logo" width="18" />
+      <img src={assetUrl("assets/dots.svg")} alt="logo" width="18" />
     </div>
     {#if barType == "generic"}
       <GenericControls {noSideEffect} {appWindow} />

@@ -11,6 +11,8 @@
   } from "@lucide/svelte";
   import { STATIONS } from "../../../stores/radioStore";
   import { copyShareLink } from "../../../utils/shareUtils";
+  import { safeGetItem, safeRemoveItem, safeSetItem } from "../../../utils/storage";
+  import { onDestroy } from "svelte";
 
   const PRESETS_STORAGE_KEY = "LofiEngine_Presets";
   const CURRENT_STATE_KEY = "LofiEngine_CurrentState";
@@ -37,12 +39,28 @@
   let showSaveDialog = false;
   let sharedPresetId: string | null = null;
   let currentShareToast = false;
+  let confirmDeleteId: string | null = null;
+  let confirmReset = false;
+  let shareTimer: ReturnType<typeof setTimeout> | null = null;
+  let presetShareTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function notify(msg: string) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("lofi:showToast", { detail: msg }));
+    }
+  }
+
+  onDestroy(() => {
+    if (shareTimer) clearTimeout(shareTimer);
+    if (presetShareTimer) clearTimeout(presetShareTimer);
+  });
 
   async function shareCurrent() {
     const success = await copyShareLink();
     if (success) {
       currentShareToast = true;
-      setTimeout(() => {
+      if (shareTimer) clearTimeout(shareTimer);
+      shareTimer = setTimeout(() => {
         currentShareToast = false;
       }, 2200);
     }
@@ -56,7 +74,8 @@
     });
     if (success) {
       sharedPresetId = preset.id;
-      setTimeout(() => {
+      if (presetShareTimer) clearTimeout(presetShareTimer);
+      presetShareTimer = setTimeout(() => {
         if (sharedPresetId === preset.id) sharedPresetId = null;
       }, 2000);
     }
@@ -64,7 +83,7 @@
 
   function loadPresets(): Preset[] {
     try {
-      const stored = localStorage.getItem(PRESETS_STORAGE_KEY);
+      const stored = safeGetItem(PRESETS_STORAGE_KEY);
       return stored ? JSON.parse(stored) : [];
     } catch (e) {
       console.error("Failed to load presets:", e);
@@ -73,12 +92,12 @@
   }
 
   function savePresets() {
-    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    safeSetItem(PRESETS_STORAGE_KEY, JSON.stringify(presets));
   }
 
   function getCurrentState() {
     try {
-      const currentStationId = localStorage.getItem("LofiEngine_Station") || "lofi";
+      const currentStationId = safeGetItem("LofiEngine_Station") || "lofi";
       let volumes = {
         rain: 1,
         thunder: 1,
@@ -86,15 +105,16 @@
         jungle: 1,
         main_track: 1,
       };
-      const rawVols = localStorage.getItem("Volumes");
+      const rawVols = safeGetItem("Volumes");
       if (rawVols) {
         volumes = { ...volumes, ...JSON.parse(rawVols) };
       }
 
-      let background = 1;
-      const rawBg = localStorage.getItem("activeBg");
+      let background = 2;
+      const rawBg = safeGetItem("bg-id") ?? safeGetItem("activeBg");
       if (rawBg) {
-        background = parseInt(rawBg, 10);
+        const parsed = parseInt(rawBg, 10);
+        if (!isNaN(parsed) && parsed >= 1 && parsed <= 10) background = parsed;
       }
 
       return {
@@ -110,18 +130,18 @@
 
   function saveCurrentPreset() {
     if (!newPresetName.trim()) {
-      alert("請輸入預設名稱");
+      notify("請輸入預設名稱");
       return;
     }
 
     const currentState = getCurrentState();
     if (!currentState) {
-      alert("無法獲取當前狀態");
+      notify("無法獲取當前狀態");
       return;
     }
 
     const newPreset: Preset = {
-      id: Date.now().toString(),
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: newPresetName.trim(),
       timestamp: Date.now(),
       state: currentState,
@@ -131,19 +151,24 @@
     savePresets();
     newPresetName = "";
     showSaveDialog = false;
+    notify(`已保存預設：${newPreset.name}`);
   }
 
   function loadPreset(preset: Preset) {
-    localStorage.setItem(CURRENT_STATE_KEY, JSON.stringify(preset.state));
+    safeSetItem(CURRENT_STATE_KEY, JSON.stringify(preset.state));
     window.dispatchEvent(new CustomEvent("loadPreset", { detail: preset.state }));
-    alert(`已載入預設：${preset.name}`);
+    notify(`已載入預設：${preset.name}`);
   }
 
   function deletePreset(id: string) {
-    if (confirm("確定要刪除此預設嗎？")) {
-      presets = presets.filter((p) => p.id !== id);
-      savePresets();
+    if (confirmDeleteId !== id) {
+      confirmDeleteId = id;
+      return;
     }
+    presets = presets.filter((p) => p.id !== id);
+    confirmDeleteId = null;
+    savePresets();
+    notify("已刪除預設");
   }
 
   function exportPresets() {
@@ -154,43 +179,81 @@
     a.href = url;
     a.download = `lofi-engine-presets-${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
   function importPresets() {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "application/json";
-    input.onchange = (e: any) => {
-      const file = e.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = (event: any) => {
-          try {
-            const imported = JSON.parse(event.target.result);
-            if (Array.isArray(imported)) {
-              const validPresets = imported.filter(
-                (item): item is Preset =>
-                  item &&
-                  typeof item.id === "string" &&
-                  typeof item.name === "string" &&
-                  item.state &&
-                  typeof item.state.stationId === "string"
-              );
-              if (validPresets.length === 0) {
-                alert("匯入失敗：找不到有效格式的預設項目");
-                return;
-              }
-              presets = [...presets, ...validPresets];
-              savePresets();
-              alert(`成功匯入 ${validPresets.length} 個預設`);
-            }
-          } catch (e) {
-            alert("匯入失敗：檔案格式錯誤");
+    input.onchange = (e: Event) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const imported = JSON.parse(String(event.target?.result ?? ""));
+          if (!Array.isArray(imported)) {
+            notify("匯入失敗：檔案格式錯誤");
+            return;
           }
-        };
-        reader.readAsText(file);
-      }
+          const existingIds = new Set(presets.map((p) => p.id));
+          const normalized: Preset[] = [];
+          for (const item of imported) {
+            if (
+              !item ||
+              typeof item.id !== "string" ||
+              typeof item.name !== "string" ||
+              !item.state ||
+              typeof item.state.stationId !== "string"
+            ) {
+              continue;
+            }
+            let safeId = item.id.trim();
+            if (!safeId || existingIds.has(safeId)) {
+              safeId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            }
+            existingIds.add(safeId);
+            const rawVols = item.state.volumes || {};
+            const clampVol = (v: unknown) =>
+              typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+            const bgNum =
+              typeof item.state.background === "number" &&
+              item.state.background >= 1 &&
+              item.state.background <= 10
+                ? Math.floor(item.state.background)
+                : 2;
+            normalized.push({
+              id: safeId,
+              name: item.name.trim().slice(0, 30) || "匯入預設",
+              timestamp: typeof item.timestamp === "number" ? item.timestamp : Date.now(),
+              state: {
+                stationId: STATIONS.some((s) => s.id === item.state.stationId)
+                  ? item.state.stationId
+                  : "lofi",
+                volumes: {
+                  rain: clampVol(rawVols.rain),
+                  thunder: clampVol(rawVols.thunder),
+                  campfire: clampVol(rawVols.campfire),
+                  jungle: clampVol(rawVols.jungle),
+                  main_track: clampVol(rawVols.main_track),
+                },
+                background: bgNum,
+              },
+            });
+          }
+          if (normalized.length === 0) {
+            notify("匯入失敗：找不到有效格式的預設項目");
+            return;
+          }
+          presets = [...presets, ...normalized];
+          savePresets();
+          notify(`成功匯入 ${normalized.length} 個預設`);
+        } catch {
+          notify("匯入失敗：檔案格式錯誤");
+        }
+      };
+      reader.readAsText(file);
     };
     input.click();
   }
@@ -206,24 +269,27 @@
   }
 
   function resetToDefault() {
-    if (confirm("確定要重置所有設定為預設值嗎？")) {
-      localStorage.removeItem(CURRENT_STATE_KEY);
-      const defaultState = {
-        stationId: "lofi",
-        volumes: {
-          rain: 1,
-          thunder: 1,
-          campfire: 1,
-          jungle: 1,
-          main_track: 1,
-        },
-        background: 1,
-      };
-
-      localStorage.setItem(CURRENT_STATE_KEY, JSON.stringify(defaultState));
-      window.dispatchEvent(new CustomEvent("loadPreset", { detail: defaultState }));
-      alert("已重置為預設值！");
+    if (!confirmReset) {
+      confirmReset = true;
+      return;
     }
+    confirmReset = false;
+    safeRemoveItem(CURRENT_STATE_KEY);
+    const defaultState = {
+      stationId: "lofi",
+      volumes: {
+        rain: 1,
+        thunder: 1,
+        campfire: 1,
+        jungle: 1,
+        main_track: 1,
+      },
+      background: 2,
+    };
+
+    safeSetItem(CURRENT_STATE_KEY, JSON.stringify(defaultState));
+    window.dispatchEvent(new CustomEvent("loadPreset", { detail: defaultState }));
+    notify("已重置為預設值");
   }
 
   function getStationLabel(id: string): string {
@@ -267,6 +333,7 @@
       <div class="save-dialog">
         <input
           type="text"
+          aria-label="預設名稱"
           placeholder="輸入預設名稱..."
           bind:value={newPresetName}
           maxlength="30"
@@ -299,7 +366,7 @@
               class:copied={sharedPresetId === preset.id}
               on:click={() => sharePreset(preset)}
               title="複製此預設的分享連結"
-              aria-label="Share preset"
+              aria-label="分享此預設"
             >
               {#if sharedPresetId === preset.id}
                 <Check size={15} />
@@ -318,11 +385,16 @@
             <button
               type="button"
               class="btn-delete"
+              class:confirming={confirmDeleteId === preset.id}
               on:click={() => deletePreset(preset.id)}
-              title="刪除此預設"
-              aria-label="Delete preset"
+              title={confirmDeleteId === preset.id ? "再按一次確認刪除" : "刪除此預設"}
+              aria-label={confirmDeleteId === preset.id ? "確認刪除此預設" : "刪除此預設"}
             >
-              <Trash2 size={15} />
+              {#if confirmDeleteId === preset.id}
+                <span>確認刪除</span>
+              {:else}
+                <Trash2 size={15} />
+              {/if}
             </button>
           </div>
         </div>
@@ -344,9 +416,9 @@
 
   <!-- 重置按鈕 -->
   <div class="reset-section">
-    <button type="button" class="btn-reset-all" on:click={resetToDefault}>
+    <button type="button" class="btn-reset-all" class:confirming={confirmReset} on:click={resetToDefault}>
       <RotateCcw size={15} />
-      重置為預設值
+      {confirmReset ? "再按一次確認重置" : "重置為預設值"}
     </button>
   </div>
 </div>
@@ -511,7 +583,7 @@
   }
 
   .btn-save {
-    background: #10b981;
+    background: #047857;
     color: white;
   }
 
@@ -581,7 +653,7 @@
 
   .btn-load {
     padding: 6px 12px;
-    background: #6366f1;
+    background: #4f46e5;
     color: white;
     border: none;
     border-radius: 6px;
@@ -609,6 +681,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .btn-delete.confirming {
+    background: #b91c1c;
+    color: #ffffff;
+    border-color: #f87171;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 10px;
+    white-space: nowrap;
   }
 
   .btn-delete:hover {

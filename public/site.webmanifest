@@ -37,7 +37,7 @@
       "name": "專注 Lo-Fi Study",
       "short_name": "Lo-Fi",
       "description": "開啟 24/7 Lo-Fi 專注電台",
-      "url": ".?station=lofi",
+      "url": ".?st=lofi",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -49,7 +49,7 @@
       "name": "深夜爵士鋼琴",
       "short_name": "Jazz",
       "description": "開啟深夜爵士鋼琴電台",
-      "url": ".?station=jazz",
+      "url": ".?st=jazz",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -61,7 +61,7 @@
       "name": "純淨療癒鋼琴",
       "short_name": "Piano",
       "description": "開啟寧靜純鋼琴電台",
-      "url": ".?station=piano",
+      "url": ".?st=piano",
       "icons": [
         {
           "src": "icons/icon-192.png",

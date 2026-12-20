@@ -8,6 +8,7 @@
     useLocalBackground, toggleStationSync as toggleSyncStation,
   } from "../../../stores/backgroundController";
   import { isMobileDevice } from "../../../stores/wallpaperSources";
+  import { hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   $: currentSource = $backgroundState.source;
   $: currentMode = $backgroundState.mode;
@@ -22,8 +23,8 @@
 
   onMount(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (isEditableTarget(e.target) || hasOpenModal()) return;
       if (currentSource === "local" && currentMode === "fixed") {
         if (e.key === "ArrowRight") nextBg();
         else if (e.key === "ArrowLeft") prevBg();

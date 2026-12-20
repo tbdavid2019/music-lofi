@@ -2,39 +2,41 @@
   import { CloudLightning } from "@lucide/svelte";
   import { onDestroy, onMount } from "svelte";
   import { isLightningFlashingStore } from "../../../stores/ambientVisualStore";
+  import { assetUrl, hasOpenModal, isEditableTarget } from "../../../utils/storage";
 
   export let volume: number;
 
   let storm: HTMLAudioElement | null = null;
   let isStorming = false;
-  let isFlashing = false;
-  let flashTimer: any = null;
-  let flashEndTimer: any = null;
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  let flashEndTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clampVol(v: number): number {
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+  }
 
   function getStormAudio() {
     if (!storm && typeof window !== "undefined") {
-      storm = new Audio("assets/engine/effects/thunder.mp3");
+      storm = new Audio(assetUrl("assets/engine/effects/thunder.mp3"));
       storm.loop = true;
     }
     return storm;
   }
 
   $: if (storm) {
-    storm.volume = volume;
+    storm.volume = clampVol(volume);
   }
 
   function scheduleNextFlash() {
     if (!isStorming) return;
-    const delay = Math.random() * 8000 + 5000; // 5s - 13s
+    const delay = Math.random() * 8000 + 6000;
     flashTimer = setTimeout(() => {
       if (!isStorming) return;
-      isFlashing = true;
       isLightningFlashingStore.set(true);
       flashEndTimer = setTimeout(() => {
-        isFlashing = false;
         isLightningFlashingStore.set(false);
         scheduleNextFlash();
-      }, 350);
+      }, 650);
     }, delay);
   }
 
@@ -43,37 +45,37 @@
     if (flashEndTimer) clearTimeout(flashEndTimer);
     flashTimer = null;
     flashEndTimer = null;
-    isFlashing = false;
     isLightningFlashingStore.set(false);
   }
 
   function toggleStorm() {
     const a = getStormAudio();
-    isStorming = !isStorming;
     if (isStorming) {
-      if (a) {
-        a.volume = volume;
-        a.play().catch((e) => console.warn("Thunder audio play error:", e));
-      }
-      scheduleNextFlash();
-    } else {
+      isStorming = false;
       a?.pause();
       clearFlashTimers();
+      return;
     }
+    if (!a) return;
+    a.volume = clampVol(volume);
+    isStorming = true;
+    a.play()
+      .then(() => {
+        if (isStorming) scheduleNextFlash();
+      })
+      .catch((e) => {
+        console.warn("Thunder audio play error:", e);
+        isStorming = false;
+        clearFlashTimers();
+        window.dispatchEvent(
+          new CustomEvent("lofi:showToast", { detail: "雷雨音效暫時無法播放，請再試一次。" })
+        );
+      });
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable ||
-        target.closest("input, textarea, [contenteditable='true']"))
-    ) {
-      return;
-    }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (isEditableTarget(e.target) || hasOpenModal()) return;
     if (e.key === "t" || e.key === "T" || e.key === "s" || e.key === "S") {
       toggleStorm();
     }
@@ -102,7 +104,8 @@
     class:active={isStorming}
     on:click={toggleStorm}
     title="雷雨聲 (T / S)"
-    aria-label="Thunderstorm"
+    aria-label="雷雨聲"
+    aria-pressed={isStorming}
   >
     <CloudLightning size={20} color={isStorming ? "black" : "white"} />
   </button>
@@ -127,7 +130,7 @@
     background-color: transparent;
     border: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease;
   }
 
   .effect-btn:hover {
@@ -136,5 +139,10 @@
 
   .effect-btn.active {
     background-color: white;
+  }
+
+  .effect-btn:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
   }
 </style>

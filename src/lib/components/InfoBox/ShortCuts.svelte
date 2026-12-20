@@ -2,8 +2,6 @@
   import {
     ArrowRight,
     ArrowLeft,
-    ArrowUp,
-    ArrowDown,
     Keyboard,
   } from "@lucide/svelte";
 
@@ -42,16 +40,16 @@
     <div class="shortcut-desc">播放 / 暫停主電台 (Play/Pause Radio)</div>
   </div>
   <div class="shortcut">
-    <div class="shortcut-key">C / S</div>
+    <div class="shortcut-key">C</div>
     <div class="shortcut-desc">開啟電台選單並快速打字搜尋 (Search Stations)</div>
   </div>
   <div class="shortcut">
     <div class="shortcut-key">ENTER</div>
-    <div class="shortcut-desc">播放搜尋結果首選 (Play Filtered Station)</div>
+    <div class="shortcut-desc">在搜尋框播放搜尋結果首選 (Play Filtered Station)</div>
   </div>
   <div class="shortcut">
-    <div class="shortcut-key">1 ~ 9, 0</div>
-    <div class="shortcut-desc">選單中數字鍵直達 12 大電台 (Hotkeys 1~12)</div>
+    <div class="shortcut-key">1 ~ 9, 0, -, =</div>
+    <div class="shortcut-desc">選單中直達 12 大電台 (Station Hotkeys)</div>
   </div>
   <div class="shortcut">
     <div class="shortcut-key">N</div>
@@ -73,7 +71,7 @@
     <div class="shortcut-desc">雨聲開關 (Toggle Rain)</div>
   </div>
   <div class="shortcut">
-    <div class="shortcut-key">W / F / C</div>
+    <div class="shortcut-key">W / F</div>
     <div class="shortcut-desc">營火聲開關 (Toggle Campfire)</div>
   </div>
   <div class="shortcut">

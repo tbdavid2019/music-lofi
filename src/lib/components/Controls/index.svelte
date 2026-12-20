@@ -3,10 +3,15 @@
   import Settings from "./Settings/index.svelte";
   import { Share2, Check, Download } from "@lucide/svelte";
   import { copyShareLink } from "../../utils/shareUtils";
+  import { onDestroy } from "svelte";
   import { pwaStore, openPWAPrompt } from "../../stores/pwaStore";
 
   let isCopied = false;
-  let copyTimeout: any = null;
+  let copyTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  onDestroy(() => {
+    if (copyTimeout) clearTimeout(copyTimeout);
+  });
 
   async function handleShare() {
     const success = await copyShareLink();
@@ -123,7 +128,7 @@
   }
 
   :global(.share-icon) {
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   :global(.share-icon.check) {

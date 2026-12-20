@@ -1,19 +1,42 @@
-const CACHE_NAME = "888-music-v3";
+const CACHE_NAME = "888-music-v4";
 const CACHE_PREFIX = "888-music-";
-const STATIC_PATHS = ["/assets/", "/icons/", "/favicon", "/site.webmanifest", "/LofiEngine.png", "/app-icon.png"];
+const STATIC_PATHS = [
+  "assets/",
+  "icons/",
+  "favicon",
+  "site.webmanifest",
+  "LofiEngine.png",
+  "rain.png",
+];
+
+function getBasePath() {
+  try {
+    const scopePath = new URL(self.registration.scope).pathname;
+    return scopePath.endsWith("/") ? scopePath : `${scopePath}/`;
+  } catch {
+    return "/";
+  }
+}
+
+function toBaseUrl(relativePath) {
+  const base = getBasePath();
+  return `${base}${relativePath.replace(/^\/+/, "")}`;
+}
 
 async function getPrecacheAssets() {
+  const base = getBasePath();
   const fallbackAssets = [
-    "/",
-    "/site.webmanifest",
-    "/favicon.svg",
-    "/favicon.ico",
-    "/icons/icon-192.png",
-    "/icons/icon-512.png"
+    base,
+    toBaseUrl("site.webmanifest"),
+    toBaseUrl("favicon.svg"),
+    toBaseUrl("favicon.ico"),
+    toBaseUrl("icons/icon-192.png"),
+    toBaseUrl("icons/icon-512.png"),
+    toBaseUrl("rain.png"),
   ];
 
   try {
-    const response = await fetch("/build-manifest.json");
+    const response = await fetch(toBaseUrl("build-manifest.json"));
     if (!response.ok) return fallbackAssets;
 
     const manifest = await response.json();
@@ -21,7 +44,7 @@ async function getPrecacheAssets() {
 
     for (const entry of Object.values(manifest)) {
       for (const file of [entry.file, ...(entry.css || [])]) {
-        if (/\.(js|css)$/i.test(file)) assets.add(`/${file}`);
+        if (file && /\.(js|css)$/i.test(file)) assets.add(toBaseUrl(file));
       }
     }
 
@@ -58,27 +81,34 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
+  const base = getBasePath();
 
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).then(async (response) => {
-        if (response.ok) {
+      fetch(request)
+        .then(async (response) => {
+          if (response.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(base, response.clone());
+          }
+          return response;
+        })
+        .catch(async () => {
           const cache = await caches.open(CACHE_NAME);
-          await cache.put("/", response.clone());
-        }
-        return response;
-      }).catch(async () => {
-        const cache = await caches.open(CACHE_NAME);
-        return (await cache.match(request)) || (await cache.match("/"));
-      })
+          return (await cache.match(request)) || (await cache.match(base));
+        })
     );
     return;
   }
 
-  const isAudioOrVideo = /\.(mp3|m4a|aac|ogg|wav|mp4|webm)$/i.test(url.pathname);
-  const isStaticAsset = !isAudioOrVideo && STATIC_PATHS.some((path) => url.pathname.startsWith(path));
+  const relativePathname = url.pathname.startsWith(base)
+    ? url.pathname.slice(base.length)
+    : url.pathname.replace(/^\/+/, "");
+  const isAudioOrVideo = /\.(mp3|m4a|aac|ogg|wav|mp4|webm)$/i.test(relativePathname);
+  const isStaticAsset =
+    !isAudioOrVideo && STATIC_PATHS.some((path) => relativePathname.startsWith(path));
   if (!isStaticAsset) return;
 
   event.respondWith(

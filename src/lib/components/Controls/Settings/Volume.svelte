@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { setMainVolume } from "../../../stores/radioStore";
+  import { safeGetItem, safeSetItem } from "../../../utils/storage";
 
   const STORAGE_KEY = "Volumes";
   const DEFAULT_VOLUMES = {
@@ -14,18 +15,16 @@
   let volumes = loadVolumes();
 
   function loadVolumes() {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return { ...DEFAULT_VOLUMES, ...JSON.parse(raw) };
-      } catch (e) {}
-    }
+    try {
+      const raw = safeGetItem(STORAGE_KEY);
+      if (raw) return { ...DEFAULT_VOLUMES, ...JSON.parse(raw) };
+    } catch {}
     return { ...DEFAULT_VOLUMES };
   }
 
   function saveVolume() {
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(volumes));
+      safeSetItem(STORAGE_KEY, JSON.stringify(volumes));
       window.dispatchEvent(new CustomEvent("volumesUpdated", { detail: volumes }));
     }
   }
@@ -50,11 +49,10 @@
     saveVolume();
   }
 
-  function updateMainTrackVolume(e: any) {
-    const val = parseFloat(e.target.value);
+  function updateMainTrackVolume(e: Event) {
+    const val = parseFloat((e.currentTarget as HTMLInputElement).value);
     volumes.main_track = val;
     setMainVolume(val);
-    saveVolume();
   }
 
   function handleVolumesUpdated(e: any) {
@@ -78,10 +76,11 @@
   <h4>音量控制 (Volume)</h4>
   <section id="main-track-volume">
     <div class="vol-label-row">
-      <h5>主電台 (Main Radio)</h5>
+      <label for="slider-main-radio" class="vol-label">主電台 (Main Radio)</label>
       <span class="vol-num">{Math.round(volumes.main_track * 100)}%</span>
     </div>
     <input
+      id="slider-main-radio"
       class="volume-slider"
       type="range"
       bind:value={volumes.main_track}
@@ -89,16 +88,17 @@
       max="1"
       step="0.01"
       on:input={updateMainTrackVolume}
-      aria-label="Main Radio Volume"
+      aria-label="主電台音量"
     />
   </section>
 
   <section id="rain-volume">
     <div class="vol-label-row">
-      <h5>雨聲 (Rain)</h5>
+      <label for="slider-rain" class="vol-label">雨聲 (Rain)</label>
       <span class="vol-num">{Math.round(volumes.rain * 100)}%</span>
     </div>
     <input
+      id="slider-rain"
       class="volume-slider"
       type="range"
       bind:value={volumes.rain}
@@ -106,16 +106,17 @@
       max="1"
       step="0.01"
       on:input={updateRainVolume}
-      aria-label="Rain Volume"
+      aria-label="雨聲音量"
     />
   </section>
 
   <section id="thunder-volume">
     <div class="vol-label-row">
-      <h5>雷聲 (Thunder)</h5>
+      <label for="slider-thunder" class="vol-label">雷聲 (Thunder)</label>
       <span class="vol-num">{Math.round(volumes.thunder * 100)}%</span>
     </div>
     <input
+      id="slider-thunder"
       class="volume-slider"
       type="range"
       bind:value={volumes.thunder}
@@ -123,16 +124,17 @@
       max="1"
       step="0.01"
       on:input={updateThunderVolume}
-      aria-label="Thunder Volume"
+      aria-label="雷聲音量"
     />
   </section>
 
   <section id="jungle-volume">
     <div class="vol-label-row">
-      <h5>叢林 (Jungle)</h5>
+      <label for="slider-jungle" class="vol-label">叢林 (Jungle)</label>
       <span class="vol-num">{Math.round(volumes.jungle * 100)}%</span>
     </div>
     <input
+      id="slider-jungle"
       class="volume-slider"
       type="range"
       bind:value={volumes.jungle}
@@ -140,16 +142,17 @@
       max="1"
       step="0.01"
       on:input={updateJungleVolume}
-      aria-label="Jungle Volume"
+      aria-label="叢林鳥鳴音量"
     />
   </section>
 
   <section id="fire-volume">
     <div class="vol-label-row">
-      <h5>營火 (Campfire)</h5>
+      <label for="slider-campfire" class="vol-label">營火 (Campfire)</label>
       <span class="vol-num">{Math.round(volumes.campfire * 100)}%</span>
     </div>
     <input
+      id="slider-campfire"
       class="volume-slider"
       type="range"
       bind:value={volumes.campfire}
@@ -157,7 +160,7 @@
       max="1"
       step="0.01"
       on:input={updateFireVolume}
-      aria-label="Campfire Volume"
+      aria-label="營火聲音量"
     />
   </section>
 </div>
@@ -186,7 +189,7 @@
     align-items: center;
     margin-bottom: 8px;
   }
-  h5 {
+  .vol-label {
     margin: 0;
     font-size: 13.5px;
     font-weight: 600;

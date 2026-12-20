@@ -1,17 +1,16 @@
 <script lang="ts">
   import {
+    Coffee,
+    Moon,
     Clock,
     Timer as TimerIcon,
     Play,
     Pause,
     RotateCcw,
-    Coffee,
-    Moon,
     X,
-    Info,
-    Check,
   } from "@lucide/svelte";
   import { onMount, onDestroy } from "svelte";
+  import { assetUrl } from "../../utils/storage";
 
   type TimerMode = "pomodoro" | "sleep" | "custom";
 
@@ -25,7 +24,7 @@
   let timerInterval: any = null;
   let displayTime = "25:00";
   let notificationToast = "";
-  let toastTimeout: any = null;
+  let toastTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // Pomodoro config
   let pomodoroWork = 25;
@@ -55,6 +54,7 @@
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && isOpen) {
       e.preventDefault();
+      e.stopPropagation();
       isOpen = false;
       return;
     }
@@ -165,7 +165,7 @@
 
     try {
       if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        new Notification("Music Lo-Fi", { body: msg, icon: "/app-icon.png" });
+        new Notification("888 Music", { body: msg, icon: assetUrl("icons/icon-192.png") });
       }
     } catch {}
   }
@@ -272,6 +272,9 @@
     if (timerInterval) {
       clearInterval(timerInterval);
     }
+    if (toastTimeout) {
+      clearTimeout(toastTimeout);
+    }
   });
 </script>
 
@@ -285,9 +288,9 @@
     class:paused={isTimerActive && isPaused}
     on:click={toggleOpen}
     title={isTimerActive
-      ? `專注計時中：${displayTime} (${timerMode})`
+      ? `專注計時中：${displayTime}（${timerMode === "pomodoro" ? "番茄鐘" : timerMode === "sleep" ? "睡眠" : "自訂"}）`
       : "開啟定時器 / 番茄鐘"}
-    aria-label="Timer"
+    aria-label={isTimerActive ? `專注計時中 ${displayTime}` : "開啟專注定時器"}
     aria-expanded={isOpen}
   >
     <Clock size={18} />
@@ -312,7 +315,7 @@
       aria-hidden="true"
     ></div>
 
-    <div class="timer-popover" role="dialog" aria-label="專注計時器面板">
+    <div class="timer-popover" role="dialog" aria-modal="true" aria-label="專注計時器面板">
       <!-- Header -->
       <div class="popover-header">
         <div class="title-with-icon">
@@ -438,7 +441,7 @@
                   type="number"
                   bind:value={sleepDuration}
                   on:input={() => { if (!isTimerActive) initDurationForMode(); }}
-                  min="5"
+                  min="1"
                   max="240"
                 />
                 <span class="unit">分鐘</span>
@@ -677,7 +680,7 @@
     border-radius: 18px;
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
-    background-color: rgb(15 18 28 / max(var(--menu-opacity, 0.94), 0.94));
+    background-color: rgb(15 18 28 / var(--menu-opacity, 0.85));
     border: 1px solid rgba(255, 255, 255, 0.2);
     box-shadow: 0 24px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.15);
     z-index: 70;

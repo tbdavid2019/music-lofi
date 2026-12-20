@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { afterUpdate, onMount } from "svelte";
+  import { onMount } from "svelte";
+  import { assetUrl, safeGetItem, safeSetItem } from "../../utils/storage";
 
   export let setMeVisible: (id: number) => void;
   export let activeAudios: Array<{ id: number; audio: HTMLAudioElement }> = [];
@@ -17,33 +18,21 @@
   let trackItemAnimationClass = "item-hidden";
   let volume = 0.5;
 
-  function updateAnimation() {
-    if (track.id == visibleTrackId) {
-      trackItemAnimationClass = "item-visible";
-    } else if (track.id + 1 == visibleTrackId) {
-      trackItemAnimationClass = "item-before-visible";
-    } else if (track.id - 1 == visibleTrackId) {
-      trackItemAnimationClass = "item-after-visible";
-    }
-    // Edge tracks
-    else if (track.id == 9 && visibleTrackId == 1) {
-      trackItemAnimationClass = "item-before-visible";
-    } else if (track.id == 1 && visibleTrackId == 9) {
-      trackItemAnimationClass = "item-after-visible";
-    } else {
-      trackItemAnimationClass = "item-hidden";
-    }
+  function computeAnimationClass(trackId: number, currentVisibleId: number): string {
+    if (trackId == currentVisibleId) return "item-visible";
+    if (trackId + 1 == currentVisibleId) return "item-before-visible";
+    if (trackId - 1 == currentVisibleId) return "item-after-visible";
+    if (trackId == 9 && currentVisibleId == 1) return "item-before-visible";
+    if (trackId == 1 && currentVisibleId == 9) return "item-after-visible";
+    return "item-hidden";
   }
+
+  $: trackItemAnimationClass = computeAnimationClass(track.id, visibleTrackId);
 
   function handleVolumeChange(event: Event) {
     const target = event.target as HTMLInputElement;
     volume = parseFloat(target.value);
-    try {
-      localStorage.setItem(`audioVolume_${track.id}`, volume.toString());
-      localStorage.setItem("audioVolume", volume.toString());
-    } catch {
-      // Ignore storage error
-    }
+    safeSetItem(`audioVolume_${track.id}`, volume.toString());
     activeAudios.forEach((item) => {
       if (item.id === track.id) {
         item.audio.volume = volume;
@@ -58,7 +47,7 @@
         activeAudios.splice(i, 1);
       }
     }
-    const audio = new Audio(`assets/engine/tracks/${track.track}`);
+    const audio = new Audio(assetUrl(`assets/engine/tracks/${track.track}`));
     audio.volume = volume;
     audio.loop = true;
     audio.play().catch((err) => {
@@ -107,80 +96,67 @@
   }
 
   onMount(() => {
-    try {
-      const savedVolume =
-        localStorage.getItem(`audioVolume_${track.id}`) ?? localStorage.getItem("audioVolume");
-      if (savedVolume !== null) {
-        const parsed = parseFloat(savedVolume);
-        if (!isNaN(parsed)) {
-          volume = parsed;
-        }
+    const savedVolume = safeGetItem(`audioVolume_${track.id}`);
+    if (savedVolume !== null) {
+      const parsed = parseFloat(savedVolume);
+      if (!isNaN(parsed)) {
+        volume = Math.max(0, Math.min(1, parsed));
       }
-    } catch {
-      // Ignore storage error
     }
   });
-
-  updateAnimation();
-  afterUpdate(updateAnimation);
 </script>
 
-<div
-  role="button"
-  tabindex={track.id === visibleTrackId ? 0 : -1}
-  aria-pressed={track.isPlaying}
-  aria-keyshortcuts={track.id >= 1 && track.id <= 9 ? track.id.toString() : undefined}
-  aria-label={`${track.title}，${track.isPlaying ? "播放中，按 Enter 鍵暫停" : "已暫停，按 Enter 鍵播放"}`}
-  on:contextmenu|preventDefault={() => {
-    if (!track.isPlaying) {
-      setMeVisible(track.id);
-    }
-  }}
-  on:click={togglePlay}
-  on:keydown={handleKeydown}
-  class={"carousel__item " + trackItemAnimationClass}
->
+<div class={"carousel__item " + trackItemAnimationClass}>
   <div class={"carousel__item-body " + (track.isPlaying ? "playing" : "")}>
-    <img
-      class="carousel__item-body__img"
-      src="assets/images/{track.id}.jpg"
-      alt="{track.title} 封面圖"
-      loading="lazy"
-    />
-    <div class="track-info">
-      <div class="track-header">
-        <h3 class="track-title">{track.title || `Track ${track.id}`}</h3>
-        {#if track.isPlaying}
-          <span class="track-badge">播放中</span>
-        {/if}
-      </div>
-      <p class="track-desc">{track?.qoute}</p>
-      {#if track.isPlaying}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <div
-          class="volume-control-row"
-          role="group"
-          aria-label={`${track.title} 音量控制`}
-          on:click|stopPropagation
-          on:keydown|stopPropagation
-        >
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            bind:value={volume}
-            on:input={handleVolumeChange}
-            aria-label={`${track.title} 音量`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(volume * 100)}
-            class="volume-slider"
-          />
-          <span class="volume-badge">{Math.round(volume * 100)}%</span>
+    <button
+      type="button"
+      class="track-card-trigger"
+      aria-pressed={track.isPlaying}
+      aria-keyshortcuts={track.id >= 1 && track.id <= 9 ? track.id.toString() : undefined}
+      aria-label={`${track.title}，${track.isPlaying ? "播放中，點擊暫停" : "已暫停，點擊播放"}`}
+      on:contextmenu|preventDefault={() => {
+        if (!track.isPlaying) {
+          setMeVisible(track.id);
+        }
+      }}
+      on:click={togglePlay}
+      on:keydown={handleKeydown}
+      tabindex={track.id === visibleTrackId ? 0 : -1}
+    >
+      <img
+        class="carousel__item-body__img"
+        src={assetUrl(`assets/images/${track.id}.jpg`)}
+        alt="{track.title} 封面圖"
+        loading="lazy"
+      />
+      <div class="track-info">
+        <div class="track-header">
+          <h3 class="track-title">{track.title || `Track ${track.id}`}</h3>
+          {#if track.isPlaying}
+            <span class="track-badge">播放中</span>
+          {/if}
         </div>
-      {/if}
-    </div>
+        <p class="track-desc">{track?.qoute}</p>
+      </div>
+    </button>
+    {#if track.isPlaying}
+      <div class="volume-control-row" role="group" aria-label={`${track.title} 音量控制`}>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          bind:value={volume}
+          on:input={handleVolumeChange}
+          aria-label={`${track.title} 音量`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(volume * 100)}
+          class="volume-slider"
+        />
+        <span class="volume-badge">{Math.round(volume * 100)}%</span>
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -190,14 +166,8 @@
     align-items: center;
     position: absolute;
     width: 100%;
-    will-change: transform, opacity;
     transition: transform 500ms cubic-bezier(0.4, 0, 0.2, 1), opacity 500ms cubic-bezier(0.4, 0, 0.2, 1);
     outline: none;
-  }
-
-  .carousel__item:focus-visible .carousel__item-body {
-    outline: 2px solid #FB923C;
-    outline-offset: 3px;
   }
 
   .carousel__item-body {
@@ -207,17 +177,37 @@
     border-radius: 16px;
     padding: 16px;
     display: flex;
-    gap: 16px;
+    flex-direction: column;
+    gap: 10px;
     min-width: 320px;
     background: rgba(15, 18, 28, 0.86);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid rgba(255, 255, 255, 0.22);
     box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    cursor: pointer;
+    transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
     overflow: hidden;
     user-select: none;
+  }
+
+  .track-card-trigger {
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    display: flex;
+    gap: 16px;
+    text-align: left;
+    cursor: pointer;
+    align-items: center;
+  }
+
+  .track-card-trigger:focus-visible {
+    outline: 2px solid #FB923C;
+    outline-offset: 4px;
+    border-radius: 10px;
   }
 
   .carousel__item-body:hover {

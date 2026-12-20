@@ -8,7 +8,6 @@
     Headphones,
     Disc,
     EighthNotes,
-    Music,
     Moon,
     Sparkles,
     Cpu,
@@ -17,7 +16,6 @@
   } from "@lucide/svelte";
   import {
     radioStore,
-    currentStation,
     STATIONS,
     STATION_CATEGORIES,
     playStation,
@@ -25,7 +23,7 @@
     type StationCategory,
   } from "../../stores/radioStore";
   import { copyShareLink } from "../../utils/shareUtils";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
 
   export let isOpen = false;
   export let onClose: () => void = () => {};
@@ -33,8 +31,11 @@
   let activeCategory: "all" | StationCategory = "all";
   let searchQuery = "";
   let searchInputEl: HTMLInputElement | null = null;
+  let drawerEl: HTMLElement | null = null;
+  let previouslyFocusedEl: HTMLElement | null = null;
+  let wasOpen = false;
   let copyToast = false;
-  let copyTimeout: any = null;
+  let copyTimeout: ReturnType<typeof setTimeout> | null = null;
 
   // Key mappings for the 12 stations: 1..9, 0, -, =
   const HOTKEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
@@ -101,34 +102,74 @@
       return;
     }
 
-    // If Enter pressed in search box and we have matches, play the first one
-    if (e.key === "Enter" && filteredStations.length > 0) {
+    // Trap Tab focus inside drawer dialog
+    if (e.key === "Tab" && drawerEl) {
+      const focusables = drawerEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusables.length > 0) {
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+          return;
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+      }
+    }
+
+    // Only auto-play first match when Enter is pressed inside the search input
+    if (
+      e.key === "Enter" &&
+      document.activeElement === searchInputEl &&
+      filteredStations.length > 0
+    ) {
       e.preventDefault();
+      e.stopPropagation();
       handleSelect(filteredStations[0]);
       onClose();
       return;
     }
 
-    // If user is not actively typing in an input with text, hotkeys 1..9, 0 can switch stations directly
+    // Hotkeys 1..9, 0, -, = switch stations directly without leaking to TrackList
     const isInputActive = document.activeElement === searchInputEl;
     if (!isInputActive || searchQuery === "") {
       const matchIndex = HOTKEYS.indexOf(e.key);
       if (matchIndex >= 0 && matchIndex < STATIONS.length) {
         e.preventDefault();
+        e.stopPropagation();
         handleSelect(STATIONS[matchIndex]);
       }
     }
   }
 
-  // Auto-focus search input when drawer opens
-  $: if (isOpen) {
+  // Save/restore focus and auto-focus search input when drawer opens
+  $: if (isOpen && !wasOpen) {
+    wasOpen = true;
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      previouslyFocusedEl = document.activeElement;
+    }
     searchQuery = "";
     tick().then(() => {
       if (searchInputEl) {
         searchInputEl.focus();
       }
     });
+  } else if (!isOpen && wasOpen) {
+    wasOpen = false;
+    if (previouslyFocusedEl && typeof previouslyFocusedEl.focus === "function") {
+      previouslyFocusedEl.focus();
+      previouslyFocusedEl = null;
+    }
   }
+
+  onDestroy(() => {
+    if (copyTimeout) clearTimeout(copyTimeout);
+  });
 </script>
 
 <svelte:window on:keydown={handleKeydown} />
@@ -144,6 +185,7 @@
 
   <!-- Station Drawer Sheet -->
   <div
+    bind:this={drawerEl}
     class="station-drawer"
     role="dialog"
     aria-modal="true"
@@ -162,7 +204,7 @@
         </div>
         <div class="header-text-wrap">
           <h3 class="header-title">線上串流電台</h3>
-          <span class="header-subtitle">12 個 24/7 高音質情境頻道</span>
+          <span class="header-subtitle">{STATIONS.length} 個 24/7 高音質情境頻道</span>
         </div>
       </div>
 
@@ -259,6 +301,17 @@
           <Search size={28} class="no-results-icon" />
           <p class="no-results-title">找不到符合「{searchQuery}」的電台</p>
           <span class="no-results-hint">可嘗試搜尋 lofi、jazz、piano、drone 或切換分類</span>
+          <button
+            type="button"
+            class="btn-reset-filter"
+            on:click={() => {
+              searchQuery = "";
+              activeCategory = "all";
+              searchInputEl?.focus();
+            }}
+          >
+            清除搜尋與分類
+          </button>
         </div>
       {:else}
         <div class="stations-grid">
@@ -338,7 +391,7 @@
     <!-- Drawer Footer Note -->
     <footer class="drawer-footer">
       <span class="footer-tip">
-        💡 快捷操控：直接按 <kbd>1</kbd>~<kbd>9</kbd>、<kbd>0</kbd> 直達電台，按 <kbd>Enter</kbd> 播放搜尋結果，按 <kbd>ESC</kbd> 關閉
+        快捷操控：直接按 <kbd>1</kbd>~<kbd>9</kbd>、<kbd>0</kbd>、<kbd>-</kbd>、<kbd>=</kbd> 直達電台，搜尋框按 <kbd>Enter</kbd> 播放首選，按 <kbd>ESC</kbd> 關閉
       </span>
     </footer>
   </div>
@@ -531,25 +584,29 @@
   }
 
   .search-input::placeholder {
-    color: #64748b;
+    color: #94a3b8;
     font-size: 0.8rem;
   }
 
   .btn-clear-search {
     position: absolute;
-    right: 10px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
     background: transparent;
     border: none;
-    color: #94a3b8;
+    color: #cbd5e1;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    padding: 4px;
+    padding: 0;
   }
 
   .btn-clear-search:hover {
     color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
   }
 
   /* Category Filter Tabs */
@@ -760,19 +817,40 @@
 
   .m-bar {
     width: 3px;
+    height: 14px;
     border-radius: 2px;
     background: #c084fc;
-    animation: miniBounce 0.9s ease-in-out infinite alternate;
+    transform-origin: bottom center;
+    transform: scaleY(0.25);
+    animation: eqMini 0.9s cubic-bezier(0.25, 1, 0.5, 1) infinite alternate;
   }
 
-  .bar-1 { height: 4px; animation-delay: 0.1s; }
-  .bar-2 { height: 12px; animation-delay: 0.3s; }
-  .bar-3 { height: 7px; animation-delay: 0.2s; }
+  .mini-equalizer .bar-1 { animation-delay: 0.1s; }
+  .mini-equalizer .bar-2 { animation-delay: 0.3s; }
+  .mini-equalizer .bar-3 { animation-delay: 0.2s; }
 
-  @keyframes miniBounce {
-    0% { height: 3px; }
-    50% { height: 14px; }
-    100% { height: 6px; }
+  @keyframes eqMini {
+    0% { transform: scaleY(0.22); }
+    50% { transform: scaleY(1); }
+    100% { transform: scaleY(0.45); }
+  }
+
+  .btn-reset-filter {
+    margin-top: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(168, 85, 247, 0.22);
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    color: #f3e8ff;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .btn-reset-filter:hover {
+    background: rgba(168, 85, 247, 0.36);
+    border-color: rgba(192, 132, 252, 0.8);
   }
 
   .status-dot {

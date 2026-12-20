@@ -5,7 +5,27 @@
     dismissPWAPrompt,
     closeIOSGuide,
   } from "../../stores/pwaStore";
-  import { Download, Sparkles, X, Share2, Plus, Smartphone, Monitor } from "@lucide/svelte";
+  import { Download, Sparkles, X, Share2, Plus, Smartphone } from "@lucide/svelte";
+  import { assetUrl } from "../../utils/storage";
+  import { onDestroy, onMount } from "svelte";
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && $pwaStore.showIOSGuide) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeIOSGuide();
+    }
+  }
+
+  onMount(() => {
+    window.addEventListener("keydown", handleWindowKeydown);
+  });
+
+  onDestroy(() => {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("keydown", handleWindowKeydown);
+    }
+  });
 
   let isInstalling = false;
 
@@ -56,7 +76,7 @@
       <!-- App Icon with breathing glow -->
       <div class="pwa-app-icon-wrap">
         <img
-          src="/icons/icon-192.png"
+          src={assetUrl("icons/icon-192.png")}
           alt="888 Music App Icon"
           class="pwa-app-icon"
           width="48"
@@ -127,10 +147,7 @@
   <div
     class="ios-guide-backdrop"
     on:click={handleBackdropClick}
-    on:keydown={(e) => (e.key === "Escape" || e.key === "Enter") && handleCloseIOS()}
-    role="button"
-    tabindex="0"
-    aria-label="點擊背景關閉教學"
+    role="presentation"
   >
     <div
       class="ios-guide-modal"
@@ -393,8 +410,8 @@
   }
 
   .pwa-btn-install {
-    background: linear-gradient(135deg, #ff7a00, #ea580c);
-    border: none;
+    background: linear-gradient(135deg, #c2410c, #9a3412);
+    border: 1px solid rgba(251, 146, 60, 0.45);
     color: #ffffff;
     padding: 8px 16px;
     font-size: 13px;
@@ -547,7 +564,7 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: #ea580c;
+    background: #c2410c;
     color: #ffffff;
     font-size: 12px;
     font-weight: 700;
@@ -598,7 +615,7 @@
   /* Mobile Responsive */
   @media only screen and (max-width: 600px) {
     .pwa-install-banner {
-      bottom: 74px; /* Above mobile dock controls */
+      bottom: max(144px, calc(env(safe-area-inset-bottom) + 138px)); /* Clear mobile player bar & collapsed TrackList pill */
       right: 14px;
       left: 14px;
       width: auto;

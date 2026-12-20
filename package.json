@@ -1,7 +1,7 @@
 {
   "name": "LofiEngine",
   "private": true,
-  "version": "1.5.3",
+  "version": "1.5.4",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
@@ -19,8 +19,7 @@
   "dependencies": {
     "@lucide/svelte": "^1.63.0",
     "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-shell": "~2.6.0",
-    "tone": "^14.9.17"
+    "@tauri-apps/plugin-shell": "~2.6.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.1.1",

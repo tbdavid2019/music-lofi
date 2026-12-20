@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { safeGetItem, safeSetItem } from "../../../utils/storage";
 
   const STORAGE_KEY = "LofiEngine_MenuOpacity";
-  let menuOpacity = 0.7;
+  let menuOpacity = 0.85;
 
   // Save current opacity to local storage and apply to root
   function saveOpacity() {
     if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, menuOpacity.toString());
-      document.documentElement.style.setProperty("--menu-opacity", menuOpacity.toString());
+      const clamped = Math.max(0.45, Math.min(1, menuOpacity));
+      menuOpacity = clamped;
+      safeSetItem(STORAGE_KEY, clamped.toString());
+      document.documentElement.style.setProperty("--menu-opacity", clamped.toString());
     }
   }
 
@@ -19,10 +22,12 @@
   }
 
   onMount(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved !== null) {
-        menuOpacity = parseFloat(saved);
+    const saved = safeGetItem(STORAGE_KEY);
+    if (saved !== null) {
+      const parsed = parseFloat(saved);
+      if (!isNaN(parsed)) {
+        menuOpacity = Math.max(0.45, Math.min(1, parsed));
+        document.documentElement.style.setProperty("--menu-opacity", menuOpacity.toString());
       }
     }
   });
@@ -38,7 +43,7 @@
     class="opacity-slider"
     type="range"
     bind:value={menuOpacity}
-    min="0.2"
+    min="0.45"
     max="1"
     step="0.05"
     on:input={updateMenuOpacity}

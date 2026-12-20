@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
   import { isIdleStore } from "../../stores/idleStore";
+  import { safeGetItem, safeSetItem } from "../../utils/storage";
 
   type ClockMode = "digital" | "chinese";
 
@@ -30,9 +31,7 @@
 
   function toggleMode() {
     mode = mode === "digital" ? "chinese" : "digital";
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem("lofi_clock_mode", mode);
-    }
+    safeSetItem("lofi_clock_mode", mode);
   }
 
   $: hours = now.getHours();
@@ -55,11 +54,9 @@
   }).format(now);
 
   onMount(() => {
-    if (typeof localStorage !== "undefined") {
-      const saved = localStorage.getItem("lofi_clock_mode") as ClockMode;
-      if (saved === "digital" || saved === "chinese") {
-        mode = saved;
-      }
+    const saved = safeGetItem("lofi_clock_mode") as ClockMode | null;
+    if (saved === "digital" || saved === "chinese") {
+      mode = saved;
     }
 
     if (typeof Intl !== "undefined") {
@@ -94,15 +91,13 @@
 </script>
 
 <!-- Ambient TV Clock Widget -->
-<div
+<button
+  type="button"
   class="ambient-clock-widget"
   class:ambient-mode={$isIdleStore}
   on:click={toggleMode}
   title="點擊切換時鐘樣式 (數位 / 中文字)"
-  role="button"
-  tabindex="0"
-  on:keydown={(e) => (e.key === "Enter" || e.key === " ") && toggleMode()}
-  aria-label={`目前時間：${strHours}:${strMinutes}，時區：${timeZoneCity}`}
+  aria-label={`目前時間 ${strHours}:${strMinutes}（${timeZoneCity}），目前為${mode === "digital" ? "數位" : "中文方塊"}模式，點擊切換樣式`}
 >
   {#if mode === "digital"}
     <!-- Digital Mode (JetBrains Mono) -->
@@ -153,7 +148,7 @@
   <span class="dock-tooltip">
     {mode === "digital" ? "時鐘：數位模式 (點擊換中文字鐘)" : "時鐘：中文字模式 (點擊換數位時鐘)"}
   </span>
-</div>
+</button>
 
 <style>
   .ambient-clock-widget {
