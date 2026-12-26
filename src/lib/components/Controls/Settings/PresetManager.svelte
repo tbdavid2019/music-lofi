@@ -36,6 +36,8 @@
 
   let presets: Preset[] = loadPresets();
   let newPresetName = "";
+  let isPresetComposing = false;
+  let lastPresetCompositionEndAt = 0;
   let showSaveDialog = false;
   let sharedPresetId: string | null = null;
   let currentShareToast = false;
@@ -337,7 +339,25 @@
           placeholder="輸入預設名稱..."
           bind:value={newPresetName}
           maxlength="30"
-          on:keydown={(e) => e.key === "Enter" && saveCurrentPreset()}
+          on:compositionstart={() => {
+            isPresetComposing = true;
+          }}
+          on:compositionend={() => {
+            isPresetComposing = false;
+            lastPresetCompositionEndAt = Date.now();
+          }}
+          on:blur={() => {
+            isPresetComposing = false;
+          }}
+          on:keydown={(e) => {
+            const isImeComposing =
+              e.isComposing ||
+              isPresetComposing ||
+              e.keyCode === 229 ||
+              Date.now() - lastPresetCompositionEndAt < 80;
+            if (isImeComposing) return;
+            if (e.key === "Enter") saveCurrentPreset();
+          }}
         />
         <button type="button" class="btn-save" on:click={saveCurrentPreset}>保存</button>
         <button type="button" class="btn-cancel" on:click={() => (showSaveDialog = false)}>取消</button>

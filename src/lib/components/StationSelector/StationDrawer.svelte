@@ -36,6 +36,8 @@
   let wasOpen = false;
   let copyToast = false;
   let copyTimeout: ReturnType<typeof setTimeout> | null = null;
+  let isSearchComposing = false;
+  let lastSearchCompositionEndAt = 0;
 
   // Key mappings for the 12 stations: 1..9, 0, -, =
   const HOTKEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
@@ -128,6 +130,12 @@
       document.activeElement === searchInputEl &&
       filteredStations.length > 0
     ) {
+      const isImeComposing =
+        e.isComposing ||
+        isSearchComposing ||
+        e.keyCode === 229 ||
+        Date.now() - lastSearchCompositionEndAt < 80;
+      if (isImeComposing) return;
       e.preventDefault();
       e.stopPropagation();
       handleSelect(filteredStations[0]);
@@ -249,6 +257,16 @@
           class="search-input"
           placeholder="快速輸入搜尋電台（如 lofi, jazz, piano, 專注...）按 Enter 播放"
           bind:value={searchQuery}
+          on:compositionstart={() => {
+            isSearchComposing = true;
+          }}
+          on:compositionend={() => {
+            isSearchComposing = false;
+            lastSearchCompositionEndAt = Date.now();
+          }}
+          on:blur={() => {
+            isSearchComposing = false;
+          }}
           aria-label="搜尋電台"
         />
         {#if searchQuery}
